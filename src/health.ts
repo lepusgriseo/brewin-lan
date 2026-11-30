@@ -14,7 +14,7 @@ import { cidrsOverlap, inRange, inSubnet, intToIp, ipToInt } from "./ip";
 import { inPool, isReserved, Network, parentLinks, segmentKey, segmentLabel } from "./network";
 import { formatSpeed, formatSpeeds, linkVerdict, resolvePort } from "./ports";
 import { formatWatts, poeSupplies } from "./power";
-import { Issue, Segment } from "./types";
+import { Issue } from "./types";
 
 export interface HealthOptions {
   types: DeviceType[];
@@ -349,7 +349,7 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
   for (const segment of net.segments) {
     const gateway = segment.gateway === null ? null : ipToInt(segment.gateway);
     if (gateway === null) continue;
-    const held = net.placements.some((p) => p.ipInt === gateway && p.segment !== null && segmentKey(p.segment as Segment) === segmentKey(segment));
+    const held = net.placements.some((p) => p.ipInt === gateway && p.segment !== null && segmentKey(p.segment) === segmentKey(segment));
     if (!held) {
       add("info", "gateway-undocumented", `Nothing documents ${segment.gateway}, the gateway of ${segmentLabel(segment)}.`, segment.path);
     }

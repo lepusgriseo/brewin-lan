@@ -51,8 +51,8 @@ export default class BrewinLanPlugin extends Plugin {
         const file = this.app.workspace.getActiveFile();
         const ok = !!file && file.extension === "md";
         if (ok && !checking) {
-          void this.store.adoptNote(file!.path).then(() => {
-            new Notice(`${file!.basename} is now a ${this.settings.deviceTag}.`);
+          void this.store.adoptNote(file.path).then(() => {
+            new Notice(`${file.basename} is now a ${this.settings.deviceTag}.`);
             this.refreshViews();
           });
         }
@@ -106,7 +106,7 @@ export default class BrewinLanPlugin extends Plugin {
       leaf = workspace.getLeaf(true);
       await leaf.setViewState({ type: LAN_VIEW_TYPE, active: true });
     }
-    workspace.revealLeaf(leaf);
+    void workspace.revealLeaf(leaf);
   }
 
   refreshViews(): void {

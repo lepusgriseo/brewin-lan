@@ -38,7 +38,6 @@ export class BrewinLanSettingTab extends PluginSettingTab {
         s
           .setLimits(min, max, 10)
           .setValue(this.plugin.settings[key])
-          .setDynamicTooltip()
           .onChange(async (v) => {
             this.plugin.settings[key] = v;
             await this.plugin.saveSettings();

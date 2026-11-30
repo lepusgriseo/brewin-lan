@@ -46,7 +46,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
 
   // One SVG behind the nodes for the links. It is a 1×1 box with overflow visible, so the lines can
   // be drawn straight in world coordinates without the SVG needing to know how big the diagram is.
-  const svg = document.createElementNS(SVG_NS, "svg");
+  const svg = activeDocument.createElementNS(SVG_NS, "svg");
   svg.addClass("brewin-lan-edges");
   world.appendChild(svg);
 
@@ -73,7 +73,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
     const a = byId.get(edge.from);
     const b = byId.get(edge.to);
     if (!a || !b) continue;
-    const line = document.createElementNS(SVG_NS, "line");
+    const line = activeDocument.createElementNS(SVG_NS, "line");
     line.setAttribute("x1", String(a.x));
     line.setAttribute("y1", String(a.y));
     line.setAttribute("x2", String(b.x));
@@ -176,7 +176,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
     renderProfile(wrap, ctx, selected);
     // The panel takes the lower part of the stage; a device near the bottom would be under it.
     const node = topo.nodes.find((n) => n.id === state.selected);
-    if (node) requestAnimationFrame(() => keepInView(stage, world, state, node));
+    if (node) window.requestAnimationFrame(() => keepInView(stage, world, state, node));
   }
 }
 
@@ -624,12 +624,12 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
       "title",
       `Port ${port}${on.length ? ` — ${on.map((d) => d.title).join(", ")}` : " — free"}${bits.length ? `\n${bits.join("\n")}` : ""}\n\nClick to edit`
     );
-    cell.addEventListener("click", () => new PortModal(ctx.app, ctx.store, device, port, ctx.refresh).open());
+    cell.addEventListener("click", () => new PortModal(ctx.app, ctx.store, device, port, () => ctx.refresh()).open());
   }
   if (ports.length === 0) {
     const empty = box.createDiv({ cls: "brewin-lan-muted", text: "No ports recorded. " });
     empty.createEl("button", { cls: "brewin-lan-chip", text: "Describe them" }).addEventListener("click", () => {
-      new PortModal(ctx.app, ctx.store, device, 1, ctx.refresh).open();
+      new PortModal(ctx.app, ctx.store, device, 1, () => ctx.refresh()).open();
     });
   }
 }
