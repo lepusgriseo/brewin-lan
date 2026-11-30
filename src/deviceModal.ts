@@ -71,7 +71,9 @@ export class DeviceModal extends Modal {
     };
 
     new Setting(contentEl).setName("Type").addDropdown((d) => {
-      this.types.forEach((t) => d.addOption(t.id, t.label));
+      this.types.forEach((t) => {
+        d.addOption(t.id, t.label);
+      });
       d.setValue(this.fields.type).onChange((v) => {
         this.fields.type = v;
         const type = this.types.find((t) => t.id === v);
@@ -94,7 +96,9 @@ export class DeviceModal extends Modal {
       );
 
     new Setting(contentEl).setName("Status").addDropdown((d) => {
-      STATUSES.forEach((s) => d.addOption(s, s));
+      STATUSES.forEach((s) => {
+        d.addOption(s, s);
+      });
       d.setValue(this.fields.status).onChange((v) => (this.fields.status = v as DeviceStatus));
     });
 
@@ -105,7 +109,9 @@ export class DeviceModal extends Modal {
       .setDesc("Which VLAN or subnet it lives on. Picking one offers the next free address.")
       .addDropdown((d) => {
         d.addOption("", "— none —");
-        this.net.segments.forEach((s) => d.addOption(segmentKey(s), segmentLabel(s)));
+        this.net.segments.forEach((s) => {
+          d.addOption(segmentKey(s), segmentLabel(s));
+        });
         d.setValue(this.segment ? segmentKey(this.segment) : "").onChange((v) => {
           this.segment = this.net.segments.find((s) => segmentKey(s) === v) ?? null;
           this.fields.vlan = this.segment?.vlanId ?? null;
@@ -187,7 +193,9 @@ export class DeviceModal extends Modal {
       .setDesc("The switch, router or AP it connects to — this is what draws the topology.")
       .addDropdown((d) => {
         d.addOption("", "— none —");
-        hostsList.forEach((h) => d.addOption(h.title, h.title));
+        hostsList.forEach((h) => {
+          d.addOption(h.title, h.title);
+        });
         d.setValue(this.fields.uplink ?? "").onChange((v) => {
           this.fields.uplink = v || null;
           describePorts();
