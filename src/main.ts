@@ -19,19 +19,19 @@ export default class BrewinLanPlugin extends Plugin {
     this.registerView(LAN_VIEW_TYPE, (leaf: WorkspaceLeaf) => new LanView(leaf, this));
     this.addRibbonIcon("network", "Brewin: LAN", () => void this.activate());
 
-    this.addCommand({ id: "brewin-lan-open", name: "Open LAN", callback: () => void this.activate() });
+    this.addCommand({ id: "open", name: "Open LAN", callback: () => void this.activate() });
     this.addCommand({
-      id: "brewin-lan-new-device",
+      id: "new-device",
       name: "New device",
       callback: () => new DeviceModal(this.app, this.store, this.store.network(), this.settings.deviceTypes, () => this.refreshViews()).open(),
     });
     this.addCommand({
-      id: "brewin-lan-new-segment",
+      id: "new-segment",
       name: "New VLAN or subnet",
       callback: () => new SegmentModal(this.app, this.store, () => this.refreshViews()).open(),
     });
     this.addCommand({
-      id: "brewin-lan-check",
+      id: "check",
       name: "Check the network",
       callback: () => {
         const issues = findIssues(this.store.network(), { types: this.settings.deviceTypes, includeRetired: this.settings.includeRetired });
@@ -45,7 +45,7 @@ export default class BrewinLanPlugin extends Plugin {
       },
     });
     this.addCommand({
-      id: "brewin-lan-adopt",
+      id: "adopt",
       name: "Mark this note as a device",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
