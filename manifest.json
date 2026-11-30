@@ -1,8 +1,8 @@
 {
   "id": "brewin-lan",
   "name": "Brewin LAN",
-  "version": "1.5.0",
-  "minAppVersion": "1.4.0",
+  "version": "1.6.0",
+  "minAppVersion": "1.13.0",
   "description": "Map your home network as notes: devices with typed icons, IP and VLAN plans, switch ports, a live topology diagram, PoE and power budgets, address checks, and dnsmasq and hosts exports.",
   "author": "lepusalbus",
   "isDesktopOnly": false

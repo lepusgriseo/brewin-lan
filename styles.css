@@ -529,9 +529,8 @@ body.theme-dark {
 /* ── Modals ───────────────────────────────────────────────────────────────── */
 .brewin-lan-modal-title { width: 100%; margin-bottom: 10px; }
 .brewin-lan-modal-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.brewin-lan-typelist { max-height: 320px; overflow: auto; margin-bottom: 8px; }
-.brewin-lan-typelist .setting-item { padding: 6px 0; border: none; }
-.brewin-lan-typelist input[type="text"] { width: 110px; }
+.setting-item.brewin-lan-type-row { padding: 6px 0; }
+.setting-item.brewin-lan-type-row input[type="text"] { width: 110px; }
 
 /* ── Touch and narrow panes ───────────────────────────────────────────────────
    Two separate concerns: a phone needs bigger things to hit (`body.is-mobile`,

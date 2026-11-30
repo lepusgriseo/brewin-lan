@@ -179,6 +179,12 @@ layout and spacing, whether to draw the internet, whether retired kit counts, an
 list — each type an id, a label, a [Lucide](https://lucide.dev) icon name, and whether other
 devices can plug into it.
 
+## Vault access
+
+A device or segment can live anywhere, found by its tag as well as by its folder, so Brewin LAN reads
+the frontmatter of every note (from Obsidian's metadata cache) to find them. It writes only to device
+and segment notes, and to the export notes you ask it for. Nothing leaves your device.
+
 ## Installing
 
 In Obsidian, open *Settings → Community plugins → Browse* and search for **Brewin LAN**. Until it
