@@ -165,7 +165,8 @@ function renderDevices(root: HTMLElement, ctx: ViewContext): void {
   head.createSpan({ cls: "brewin-lan-section-title", text: "Devices" });
 
   const devices = ctx.net.devices.filter((d) => ctx.settings.includeRetired || d.status !== "retired");
-  const table = section.createEl("table", { cls: "brewin-lan-table" });
+  // Wider than a phone: it scrolls sideways inside its own box rather than pushing the page.
+  const table = section.createDiv({ cls: "brewin-lan-table-scroll" }).createEl("table", { cls: "brewin-lan-table" });
   const hrow = table.createEl("thead").createEl("tr");
   for (const label of ["Device", "Draw", "Where the figure came from", "Measured", ""]) hrow.createEl("th", { text: label });
 

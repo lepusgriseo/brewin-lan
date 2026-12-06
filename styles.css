@@ -764,3 +764,158 @@ body.is-phone.is-floating-nav {
 body.is-phone .workspace-leaf-content .view-content.brewin-lan { padding-bottom: 0; }
 body.is-phone .brewin-lan-body { padding-bottom: calc(var(--brewin-lan-navbar-room) + 24px); }
 body.is-phone .brewin-lan-body.is-topology { padding-bottom: var(--brewin-lan-navbar-room); }
+
+/* ── Import from a scan ────────────────────────────────────────────────────── */
+.brewin-lan-modal .brewin-lan-import-text { width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); margin-top: 8px; }
+.brewin-lan-import-results { max-height: 50vh; overflow-y: auto; }
+.brewin-lan-import-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 6px;
+}
+.brewin-lan-import-row.is-off { opacity: 0.55; }
+.brewin-lan-import-row input[type="checkbox"] { margin-top: 8px; }
+.brewin-lan-import-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.brewin-lan-modal .brewin-lan-import-main .brewin-lan-import-name { flex: 1 1 160px; min-width: 0; width: auto; }
+.brewin-lan-import-facts { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); font-family: var(--font-monospace); overflow-wrap: anywhere; }
+.brewin-lan-import-known { padding: 6px 2px; border-bottom: 1px solid var(--background-modifier-border); font-size: var(--font-ui-small); }
+.brewin-lan-import-changed { color: var(--text-warning); font-size: var(--font-ui-smaller); }
+body.is-phone .brewin-lan-modal .brewin-lan-import-main .brewin-lan-import-name { height: 44px; font-size: 16px; }
+body.is-phone .brewin-lan-import-type { min-height: 44px; }
+body.is-phone .brewin-lan-import-row input[type="checkbox"] { width: 24px; height: 24px; margin: 10px; }
+
+/* ── Rules matrix ──────────────────────────────────────────────────────────── */
+.brewin-lan-rules-wrap { overflow-x: auto; margin: 10px 0; }
+.brewin-lan-rules { border-collapse: separate; border-spacing: 3px; font-size: var(--font-ui-smaller); }
+.brewin-lan-rules th { font-weight: 600; color: var(--text-muted); padding: 2px 6px; text-align: center; white-space: nowrap; }
+.brewin-lan-rules th[scope="row"] { text-align: left; color: var(--text-normal); }
+.brewin-lan-rules-corner { font-weight: 400; color: var(--text-faint); }
+.brewin-lan-rules-swatch { height: 3px; border-radius: 2px; margin-top: 3px; }
+.brewin-lan-rules-swatch.is-inline { display: inline-block; width: 10px; height: 10px; margin: 0 6px 0 0; vertical-align: -1px; }
+.brewin-lan-rules td { padding: 0; text-align: center; }
+.brewin-lan .brewin-lan-rule {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  box-shadow: none;
+  font-weight: 700;
+}
+.brewin-lan .brewin-lan-rule.is-allow { color: var(--color-green); border-color: var(--color-green); }
+.brewin-lan .brewin-lan-rule.is-deny { color: var(--color-red); border-color: var(--color-red); }
+.brewin-lan .brewin-lan-rule.is-unset { color: var(--text-faint); border-style: dashed; }
+.brewin-lan .brewin-lan-rule.is-same { color: var(--text-faint); background: var(--background-secondary); }
+button.brewin-lan-rule { cursor: pointer; }
+.brewin-lan-rules-legend { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.brewin-lan-rules-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.brewin-lan .brewin-lan-rules-legend .brewin-lan-rule { min-width: 24px; height: 22px; }
+.brewin-lan-rules-words { margin-top: 14px; }
+.brewin-lan-rules-pre { white-space: pre-wrap; font-size: var(--font-ui-smaller); background: var(--background-secondary); border-radius: var(--radius-s); padding: 8px 10px; }
+body.is-phone .brewin-lan .brewin-lan-rules td .brewin-lan-rule { min-width: 44px; height: 44px; }
+.brewin-lan-rules-words .brewin-lan-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+/* ── Patch panels ──────────────────────────────────────────────────────────── */
+.brewin-lan-panels { margin-top: 18px; }
+.brewin-lan-panel { margin-top: 10px; }
+.brewin-lan-panel-title { font-weight: 600; margin-bottom: 6px; }
+.brewin-lan-panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
+.brewin-lan-panel-port {
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 4px 6px;
+  min-height: 44px;
+  font-size: var(--font-ui-smaller);
+  overflow: hidden;
+}
+.brewin-lan-panel-port.is-used { border-style: solid; background: var(--background-secondary); }
+.brewin-lan-panel-port.is-clash { border-color: var(--color-red); }
+.brewin-lan-panel-n { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.brewin-lan-panel-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Change log ────────────────────────────────────────────────────────────── */
+.brewin-lan-profile-changes { margin-top: 10px; font-size: var(--font-ui-smaller); }
+.brewin-lan-change { display: flex; gap: 8px; padding: 2px 0; }
+.brewin-lan-change-date { color: var(--text-faint); font-variant-numeric: tabular-nums; flex: none; }
+.brewin-lan-change-more { margin-top: 4px; }
+.brewin-lan-colour-probe { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ── Search ────────────────────────────────────────────────────────────────── */
+.brewin-lan-toolbar .brewin-lan-find {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+body.is-phone .brewin-lan-toolbar .brewin-lan-find,
+body.is-phone .brewin-lan-toolbar .brewin-lan-add { width: 44px; height: 44px; }
+.brewin-lan-search-hit { display: flex; gap: 10px; align-items: center; }
+.brewin-lan-search-icon { color: var(--text-muted); display: flex; }
+.brewin-lan-search-detail { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+/* ── Guided new device: free ports as chips ────────────────────────────────── */
+.brewin-lan-portpicks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: -4px 0 10px; font-size: var(--font-ui-smaller); }
+.brewin-lan-portpicks .brewin-lan-portpick { min-width: 34px; font-variant-numeric: tabular-nums; }
+body.is-phone .brewin-lan-portpicks .brewin-lan-portpick { min-width: 44px; min-height: 44px; }
+
+/* ── Neighbourhood ─────────────────────────────────────────────────────────── */
+.brewin-lan-around {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.brewin-lan-profile-tools .brewin-lan-icon-btn.is-on { color: var(--interactive-accent); }
+body.is-mobile .brewin-lan-zoom-btn { width: 44px; height: 44px; }
+body.is-phone .brewin-lan-profile-tools .brewin-lan-icon-btn { min-width: 44px; min-height: 44px; }
+body.is-phone .brewin-lan-around .brewin-lan-chip { min-height: 44px; }
+
+/* ── Bulk edit ─────────────────────────────────────────────────────────────── */
+.brewin-lan-bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: -4px 0 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.brewin-lan-bulk-count { font-size: var(--font-ui-smaller); color: var(--text-muted); margin-right: auto; }
+.brewin-lan-cell-pick { width: 28px; }
+.brewin-lan-cell-pick input { margin: 0; }
+body.is-phone .brewin-lan-bulkbar .brewin-lan-bulk-select { min-height: 44px; font-size: 16px; flex: 1 1 100%; }
+body.is-phone .brewin-lan-cell-pick input { width: 24px; height: 24px; }
+
+/* ── 1.7 phone pass ─────────────────────────────────────────────────────────── */
+.brewin-lan-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.brewin-lan-pick { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+body.is-phone .brewin-lan-pick { min-width: 44px; min-height: 44px; }
+body.is-phone .brewin-lan-tabs .brewin-lan-tab { min-width: 44px; justify-content: center; }
+body.is-phone .brewin-lan-check { min-height: 44px; }
+body.is-phone .brewin-lan-check input[type="checkbox"] { width: 24px; height: 24px; }
+body.is-phone .brewin-lan-modal .extra-setting-button { min-width: 44px; min-height: 44px; justify-content: center; }
+body.is-phone .brewin-lan-modal input.brewin-lan-modal-title { height: 44px; min-height: 44px; font-size: 16px; }
+body.is-phone .brewin-lan-issue-actions { flex-wrap: wrap; }
+body.is-phone .brewin-lan-issue-actions .brewin-lan-chip { min-height: 44px; }
+body.is-phone .brewin-lan-filterbar .brewin-lan-chip { min-height: 44px; }

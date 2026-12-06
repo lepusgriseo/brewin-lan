@@ -35,8 +35,20 @@ export interface BrewinLanSettings {
   currencySymbol: string;
 
   deviceTypes: DeviceType[];
+
+  /** Feature switches: off hides the feature's tab, buttons, commands and checks; notes keep what it wrote. */
+  powerOn: boolean;
+  exportsOn: boolean;
+  healthOn: boolean;
+  rulesOn: boolean;
+  importOn: boolean;
+  changeLogOn: boolean;
+
   settingsVersion: number;
 }
+
+export type FeatureSwitch = "powerOn" | "exportsOn" | "healthOn" | "rulesOn" | "importOn" | "changeLogOn";
+export const FEATURE_SWITCHES: FeatureSwitch[] = ["powerOn", "exportsOn", "healthOn", "rulesOn", "importOn", "changeLogOn"];
 
 export const SETTINGS_VERSION = 1;
 
@@ -59,6 +71,12 @@ export const DEFAULT_SETTINGS: BrewinLanSettings = {
   pencePerKwh: 27,
   currencySymbol: "£",
   deviceTypes: DEFAULT_DEVICE_TYPES,
+  powerOn: true,
+  exportsOn: true,
+  healthOn: true,
+  rulesOn: true,
+  importOn: true,
+  changeLogOn: true,
   settingsVersion: SETTINGS_VERSION,
 };
 
@@ -105,6 +123,7 @@ export function migrateSettings(raw: unknown): BrewinLanSettings {
   settings.deviceTag = String(settings.deviceTag || DEFAULT_SETTINGS.deviceTag).replace(/^#/, "");
   settings.segmentTag = String(settings.segmentTag || DEFAULT_SETTINGS.segmentTag).replace(/^#/, "");
   settings.lanDomain = String(settings.lanDomain || DEFAULT_SETTINGS.lanDomain).replace(/^\.+|\.+$/g, "");
+  for (const k of FEATURE_SWITCHES) settings[k] = typeof saved[k] === "boolean" ? saved[k] : true;
   settings.settingsVersion = SETTINGS_VERSION;
   return settings;
 }

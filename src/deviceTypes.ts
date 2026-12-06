@@ -61,6 +61,7 @@ export const DEFAULT_DEVICE_TYPES: DeviceType[] = [
   { id: "printer", label: "Printer", icon: "printer", hosts: false, aliases: ["mfp", "scanner", "print-server"] },
   { id: "camera", label: "Camera", icon: "video", hosts: false, aliases: ["cctv", "ip-camera", "webcam"] },
   { id: "iot", label: "IoT / smart home", icon: "lightbulb", hosts: false, aliases: ["smart-plug", "smart-home", "sensor", "thermostat", "doorbell"] },
+  { id: "patch-panel", label: "Patch panel", icon: "panel-top", hosts: false, defaultPorts: 24, aliases: ["patch", "patchpanel", "patch-bay", "patchbay"] },
   { id: "other", label: "Other", icon: "circle-dot", hosts: false },
 ];
 

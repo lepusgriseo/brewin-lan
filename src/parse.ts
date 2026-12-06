@@ -7,6 +7,7 @@
 // that would mean rewriting the user's notes to suit the code, which is backwards. Anything not
 // understood is kept in `note` rather than dropped.
 
+import { parseChanges } from "./changelog";
 import { DeviceType, normaliseTypeId } from "./deviceTypes";
 import { isIpv6, normaliseMac, parseAddress, parseCidr, parseRange } from "./ip";
 import { mediumFrom, parsePortList, parseSpeeds } from "./ports";
@@ -258,6 +259,9 @@ export function deviceFromNote(note: NoteInput, types: DeviceType[]): Device {
     uplink: linkText(pick(fm, "uplink", "connectedto", "parent", "upstream")),
     uplinkPort: asNumber(pick(fm, "uplink port", "uplinkport", "remote port", "port on uplink", "parentport", "far port")),
     localPort: asNumber(pick(fm, "local port", "localport", "own port", "this port", "near port", "uplink local port")),
+    cable: asString(pick(fm, "cable", "cable label", "cable id")),
+    patch: linkText(pick(fm, "patch", "patch panel", "via")),
+    patchPort: asNumber(pick(fm, "patch port", "panel port")),
     managed: managedFrom(pick(fm, "managed", "management", "managed?")),
     ports: asNumber(pick(fm, "ports", "port count", "portcount")),
     poePorts: asList(pick(fm, "poe ports", "poeports", "poe")).map((v) => asNumber(v)).filter((n): n is number => n !== null),
@@ -267,6 +271,7 @@ export function deviceFromNote(note: NoteInput, types: DeviceType[]): Device {
     services: asList(pick(fm, "services", "service")).map((v) => linkText(v)).filter((s): s is string => s !== null),
     ipv6: asList(pick(fm, "ipv6", "ip6")).map((v) => asString(v)).filter((s): s is string => s !== null),
     notes: asString(pick(fm, "purpose", "notes", "description")),
+    changes: parseChanges(pick(fm, "changes", "change log", "changelog", "history")),
     mtime: note.mtime,
   };
 }
@@ -322,6 +327,8 @@ export function segmentFromNote(note: NoteInput): Segment {
     reserved: rangesFrom(pick(fm, "reserved", "reservedrange", "excluded")),
     colour: asString(pick(fm, "colour", "color")),
     purpose: asString(pick(fm, "purpose", "description", "notes")),
+    allow: asList(pick(fm, "allow", "may reach", "may_reach", "reaches")).map(linkText).filter((t): t is string => !!t),
+    deny: asList(pick(fm, "deny", "block", "blocked")).map(linkText).filter((t): t is string => !!t),
   };
 }
 

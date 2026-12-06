@@ -1,8 +1,8 @@
-import { App, PluginSettingTab, SettingDefinition, SettingDefinitionItem } from "obsidian";
-import { Defs, grouped, heading, note, settingRow } from "./settingDefs";
+import { App, PluginSettingTab, SettingDefinition, SettingDefinitionItem, SettingDefinitionPage } from "obsidian";
+import { Defs, group, grouped, Heading, note, settingRow } from "./settingDefs";
 import type BrewinLanPlugin from "./main";
 import { LayoutMode } from "./topology";
-import { DEFAULT_SETTINGS, migrateSettings } from "./settingsData";
+import { DEFAULT_SETTINGS, FeatureSwitch, migrateSettings } from "./settingsData";
 
 export { DEFAULT_SETTINGS, SETTINGS_VERSION, migrateSettings } from "./settingsData";
 export type { BrewinLanSettings } from "./settingsData";
@@ -47,79 +47,124 @@ export class BrewinLanSettingTab extends PluginSettingTab {
     );
   }
 
+  /** A row that saves and redraws the views; most settings change what the view shows. */
+  private async saved(): Promise<void> {
+    await this.plugin.saveSettings();
+    this.plugin.refreshViews();
+  }
+
   getSettingDefinitions(): SettingDefinitionItem[] {
-    const defs: Defs = [];
-    defs.push(note("The network lives in notes: one per device, one per VLAN or subnet. Nothing is stored in " +
-        "the plugin — it reads frontmatter, and writes it back when you assign an address or a port."));
-
-    defs.push(heading("Where the notes are"));
-    defs.push(this.text("Device tag", "A note with this tag is a device. Nested tags count, so Network/Device/Static works too.", "deviceTag", "Network/Device"));
-    defs.push(this.text("Segment tag", "A note with this tag is a VLAN or a plain subnet.", "segmentTag", "Network/VLAN"));
-    this.text(
-      "Devices folder",
-      "Where new device notes are created. Notes already here count as devices if they carry an ip, mac or device field, tag or no tag.",
-      "devicesFolder"
-    );
-    defs.push(this.text("Segments folder", "Where new VLAN/subnet notes are created.", "segmentsFolder"));
-    defs.push(this.text("Hub note", "What new notes point `up:` at.", "hubNote"));
-
-    defs.push(heading("Diagram"));
-    defs.push(settingRow("Default layout", "The spine as a tree, or one band per VLAN. Both are switchable in the view.", (s) => s.addDropdown((d) =>
-        d
-          .addOption("tree", "Tree — internet down to the leaves")
-          .addOption("vlan", "VLAN bands — one row per segment")
-          .setValue(this.plugin.settings.layoutMode)
-          .onChange(async (v) => {
-            this.plugin.settings.layoutMode = v as LayoutMode;
-            await this.plugin.saveSettings();
-            this.plugin.refreshViews();
+    const st = this.plugin.settings;
+    const page = (name: string, desc: string, items: Defs, displayValue?: () => string): SettingDefinitionPage => ({
+      type: "page",
+      name,
+      desc,
+      ...(displayValue ? { displayValue } : {}),
+      items: grouped(items),
+    });
+    const onlyWhen = (items: Defs, on: () => boolean): Defs => items.map((d) => (d instanceof Heading ? d : { ...d, visible: on }));
+    // A feature's page: its switch on top, its settings below, shown only while it's on.
+    const feature = (key: FeatureSwitch, title: string, desc: string, switchDesc: string, rest: Defs): SettingDefinitionPage => {
+      const on = () => st[key];
+      const sw = settingRow(title.replace(/^\S+\s/, ""), switchDesc, (row) =>
+        row.addToggle((t) =>
+          t.setValue(st[key]).onChange(async (v) => {
+            st[key] = v;
+            await this.saved();
+            this.update();
           })
-      )));
-    defs.push(this.slider("Device spacing", "Horizontal gap between devices.", "nodeSpacing", 60, 400));
-    defs.push(this.slider("Level spacing", "Vertical gap between tree levels or VLAN bands.", "levelSpacing", 60, 400));
-    defs.push(settingRow("Draw the internet", "Adds a cloud above the routers, so the diagram starts where the line comes in.", (s) => s.addToggle((t) =>
-        t.setValue(this.plugin.settings.showInternet).onChange(async (v) => {
-          this.plugin.settings.showInternet = v;
-          await this.plugin.saveSettings();
-          this.plugin.refreshViews();
-        })
-      )));
-    defs.push(settingRow("Include retired kit", "Off by default: a retired device's old address is documentation, not a clash with the thing that replaced it.", (s) => s.addToggle((t) =>
-        t.setValue(this.plugin.settings.includeRetired).onChange(async (v) => {
-          this.plugin.settings.includeRetired = v;
-          await this.plugin.saveSettings();
-          this.plugin.refreshViews();
-        })
-      )));
+        )
+      );
+      return page(title, desc, [sw, ...onlyWhen(rest, on)], () => (on() ? "On" : "Off"));
+    };
 
-    defs.push(heading("Addresses and exports"));
-    defs.push(this.text("Local domain", "Names are qualified with this in the hosts and dnsmasq exports.", "lanDomain", "home.arpa"));
-    defs.push(settingRow("Largest grid drawn", "A subnet with more addresses than this is listed rather than drawn cell by cell.", (s) => s.addText((t) =>
-        t.setValue(String(this.plugin.settings.maxGridCells)).onChange(async (v) => {
-          this.plugin.settings.maxGridCells = clamp(Number(v), 64, 8192, DEFAULT_SETTINGS.maxGridCells);
-          await this.plugin.saveSettings();
-          this.plugin.refreshViews();
-        })
-      )));
+    const notes: Defs = [
+      note("The network lives in notes: one per device, one per VLAN or subnet. Nothing is stored in " +
+        "the plugin — it reads frontmatter, and writes it back when you assign an address or a port."),
+      this.text("Device tag", "A note with this tag is a device. Nested tags count, so Network/Device/Static works too.", "deviceTag", "Network/Device"),
+      this.text("Segment tag", "A note with this tag is a VLAN or a plain subnet.", "segmentTag", "Network/VLAN"),
+      this.text("Devices folder", "Where new device notes are created. Notes already here count as devices if they carry an ip, mac or device field, tag or no tag.", "devicesFolder"),
+      this.text("Segments folder", "Where new VLAN/subnet notes are created.", "segmentsFolder"),
+      this.text("Hub note", "What new notes point `up:` at.", "hubNote"),
+    ];
 
-    defs.push(heading("Power"));
-    defs.push(settingRow("Electricity unit rate", "Pence per kWh. The yearly cost figures are only as good as this — it is the one input nothing else can derive.", (s) => s.addText((t) =>
-        t.setValue(String(this.plugin.settings.pencePerKwh)).onChange(async (v) => {
-          const n = Number(v.replace(/[^\d.]/g, ""));
-          this.plugin.settings.pencePerKwh = Number.isFinite(n) && n > 0 ? n : DEFAULT_SETTINGS.pencePerKwh;
-          await this.plugin.saveSettings();
-          this.plugin.refreshViews();
-        })
-      )));
-    defs.push(settingRow("Currency symbol", undefined, (s) => s.addText((t) =>
-        t.setValue(this.plugin.settings.currencySymbol).onChange(async (v) => {
-          this.plugin.settings.currencySymbol = v || DEFAULT_SETTINGS.currencySymbol;
-          await this.plugin.saveSettings();
-          this.plugin.refreshViews();
-        })
-      )));
+    const diagram: Defs = [
+      settingRow("Default layout", "The spine as a tree, or one band per VLAN. Both are switchable in the view.", (r) =>
+        r.addDropdown((d) =>
+          d
+            .addOption("tree", "Tree — internet down to the leaves")
+            .addOption("vlan", "VLAN bands — one row per segment")
+            .setValue(st.layoutMode)
+            .onChange(async (v) => {
+              st.layoutMode = v as LayoutMode;
+              await this.saved();
+            })
+        )
+      ),
+      this.slider("Device spacing", "Horizontal gap between devices.", "nodeSpacing", 60, 400),
+      this.slider("Level spacing", "Vertical gap between tree levels or VLAN bands.", "levelSpacing", 60, 400),
+      this.toggle("Draw the internet", "Adds a cloud above the routers, so the diagram starts where the line comes in.", "showInternet"),
+      this.toggle("Include retired kit", "Off by default: a retired device's old address is documentation, not a clash with the thing that replaced it.", "includeRetired"),
+      settingRow("Largest grid drawn", "A subnet with more addresses than this is listed in the Addresses tab rather than drawn cell by cell.", (r) =>
+        r.addText((t) =>
+          t.setValue(String(st.maxGridCells)).onChange(async (v) => {
+            st.maxGridCells = clamp(Number(v), 64, 8192, DEFAULT_SETTINGS.maxGridCells);
+            await this.saved();
+          })
+        )
+      ),
+    ];
 
-    defs.push(heading("Device types"));
+    const general = [
+      page("📁 Where the notes are", "The tags and folders that make a note a device or a segment.", notes),
+      page("🗺 Diagram", "Layout, spacing, the internet cloud and retired kit.", diagram),
+      page("🏷 Device types", "Icons, and which types other devices plug into.", this.typeRows()),
+    ];
+
+    const features = [
+      feature("healthOn", "🩺 Health checks", "Contradictions, disagreements and gaps, with the fix where there's one.", "The Health tab, the flags on the diagram and in the device list, and the check command.", []),
+      feature("powerOn", "🔌 Power and PoE", "Running cost, PoE budgets and power readings.", "The Power tab and its PoE checks. Off, the watts and readings stay in the notes.", [
+        settingRow("Electricity unit rate", "Pence per kWh. The yearly cost figures are only as good as this — it is the one input nothing else can derive.", (r) =>
+          r.addText((t) =>
+            t.setValue(String(st.pencePerKwh)).onChange(async (v) => {
+              const n = Number(v.replace(/[^\d.]/g, ""));
+              st.pencePerKwh = Number.isFinite(n) && n > 0 ? n : DEFAULT_SETTINGS.pencePerKwh;
+              await this.saved();
+            })
+          )
+        ),
+        settingRow("Currency symbol", undefined, (r) =>
+          r.addText((t) =>
+            t.setValue(st.currencySymbol).onChange(async (v) => {
+              st.currencySymbol = v || DEFAULT_SETTINGS.currencySymbol;
+              await this.saved();
+            })
+          )
+        ),
+      ]),
+      feature("rulesOn", "🛡 Rules", "What may talk to what, segment by segment.", "The Rules tab and the check for rules naming no segment. Off, allow: and deny: stay in the segment notes.", []),
+      feature("exportsOn", "📤 Exports", "dnsmasq, hosts, tables, the cable schedule and the diagram as an image.", "The Export tab, the diagram's image button and the save commands.", [
+        this.text("Local domain", "Names are qualified with this in the hosts and dnsmasq exports.", "lanDomain", "home.arpa"),
+      ]),
+      feature("importOn", "📋 Import", "New device notes from a pasted DHCP lease list or nmap scan.", "The import item in the ＋ menu, and its command.", []),
+      feature("changeLogOn", "📝 Change log", "A dated line in a device's note for each change made here.", "Changes made from the views are appended to the note's changes: list. Off, nothing new is logged; what's there stays.", []),
+    ];
+    return [group("General", general), group("Features", features)];
+  }
+
+  private toggle(name: string, desc: string, key: "showInternet" | "includeRetired"): SettingDefinition {
+    return settingRow(name, desc, (r) =>
+      r.addToggle((t) =>
+        t.setValue(this.plugin.settings[key]).onChange(async (v) => {
+          this.plugin.settings[key] = v;
+          await this.saved();
+        })
+      )
+    );
+  }
+
+  private typeRows(): Defs {
+    const defs: Defs = [];
     defs.push(note("Each type carries an icon and whether other devices can plug into it — the ones that can " +
         "form the spine of the topology. Icon names are Lucide's, the same set Obsidian uses."));
 
@@ -192,7 +237,7 @@ export class BrewinLanSettingTab extends PluginSettingTab {
           this.update();
         })
       )));
-    return grouped(defs);
+    return defs;
   }
 
   private newId: HTMLInputElement | null = null;

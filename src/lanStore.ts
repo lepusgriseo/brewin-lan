@@ -1,3 +1,5 @@
+import { stepLabel, undoAction, UndoStack } from "./undo";
+import { addressOf, changeLine, changeText, runOf, uplinkOf, uplinkText } from "./changelog";
 import { App, CachedMetadata, normalizePath, TFile, TFolder } from "obsidian";
 import { BrewinLanSettings } from "./settings";
 import { deviceFromNote, hasTag, hostnameFrom, NoteInput, pick } from "./parse";
@@ -175,7 +177,7 @@ export class LanStore {
     if (fields.managed !== null) lines.push(`managed: ${fields.managed}`);
     if (fields.location) lines.push(`location: ${fields.location}`);
     lines.push(`created: ${this.today()}`, `modified: ${this.today()}`, "---", "", `# ${fields.title}`, "", "## Notes", "");
-    return this.app.vault.create(path, lines.join("\n"));
+    return this.created(path, lines.join("\n"), fields.title);
   }
 
   async createSegment(fields: NewSegmentFields): Promise<TFile> {
@@ -189,17 +191,61 @@ export class LanStore {
     if (fields.pool) lines.push(`dhcp_range: ${fields.pool}`);
     if (fields.purpose) lines.push(`purpose: ${fields.purpose}`);
     lines.push(`created: ${this.today()}`, `modified: ${this.today()}`, "---", "", `# ${fields.title}`, "", "## Notes", "");
-    return this.app.vault.create(path, lines.join("\n"));
+    return this.created(path, lines.join("\n"), fields.title);
+  }
+
+  // ── Undo ───────────────────────────────────────────────────────────────────
+
+  /** The plugin's own edits, newest last, for the view's undo button. */
+  readonly undo = new UndoStack();
+
+  private async created(path: string, text: string, title: string): Promise<TFile> {
+    const file = await this.app.vault.create(path, text);
+    this.undo.record({ path, before: null, after: await this.app.vault.read(file), label: `created ${title}` }, Date.now());
+    return file;
+  }
+
+  /** Runs a write against one note and records its text before and after. */
+  private async tracked(file: TFile, label: string, write: () => Promise<void>): Promise<void> {
+    const before = await this.app.vault.read(file);
+    await write();
+    this.undo.record({ path: file.path, before, after: await this.app.vault.read(file), label }, Date.now());
+  }
+
+  /** Undoes the last step. Says what it did, or why it couldn't. */
+  async undoLast(): Promise<string> {
+    const step = this.undo.pop();
+    if (!step) return "Nothing to undo.";
+    const label = stepLabel(step);
+    const skipped: string[] = [];
+    // Newest first, so a note written twice in a step ends at its first `before`.
+    for (const entry of [...step.entries].reverse()) {
+      const file = this.fileFor(entry.path);
+      const action = undoAction(entry, file ? await this.app.vault.read(file) : null);
+      if (action.kind === "skip" || !file) skipped.push(`${entry.path.split("/").pop()?.replace(/\.md$/, "")} (${action.kind === "skip" ? action.why : "gone"})`);
+      else if (action.kind === "trash") await this.app.fileManager.trashFile(file);
+      else await this.app.vault.modify(file, action.text);
+    }
+    this.invalidate();
+    if (skipped.length === step.entries.length) return `Couldn't undo ${label}: ${skipped.join(", ")}.`;
+    return skipped.length ? `Undid ${label}, except ${skipped.join(", ")}.` : `Undid ${label}.`;
   }
 
   /** Every write goes through here, so `modified:` is always kept honest. */
-  private async edit(path: string, mutate: (fm: Record<string, unknown>) => void): Promise<void> {
+  /** `change`, when given and not null, is appended to the note's change log. */
+  private async edit(path: string, mutate: (fm: Record<string, unknown>) => void, change: string | null = null): Promise<void> {
     const file = this.fileFor(path);
     if (!file) return;
-    await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+    await this.tracked(file, `${file.basename}: ${change ?? "edited"}`, () => this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
       mutate(fm);
+      if (change && this.settings.changeLogOn) {
+        const key = this.keyFor(fm, "changes", ["changes", "change log", "change_log", "changelog", "history"]);
+        const list = Array.isArray(fm[key]) ? [...(fm[key] as unknown[])] : fm[key] ? [fm[key]] : [];
+        list.push(changeLine(this.today(), change));
+        fm[key] = list;
+      }
       (fm).modified = this.today();
-    });
+    }));
   }
 
   /**
@@ -218,14 +264,14 @@ export class LanStore {
       } else {
         fm[key] = cidrText;
       }
-    });
+    }, changeText("address", addressOf(device), cidrText));
   }
 
   async setVlan(device: Device, vlan: number | null): Promise<void> {
     await this.edit(device.path, (fm) => {
       if (vlan === null) delete fm.vlan;
       else fm.vlan = vlan;
-    });
+    }, changeText("VLAN", device.ifaces[0]?.vlan?.toString() ?? null, vlan?.toString() ?? null));
   }
 
   /** Both ends of the link at once: `uplink_port` is theirs, `local_port` is ours. */
@@ -242,13 +288,28 @@ export class LanStore {
       else fm.uplink_port = port;
       if (localPort === null) delete fm.local_port;
       else fm.local_port = localPort;
-    });
+    }, changeText("uplink", uplinkOf(device), uplinkText(uplinkTitle, port, localPort)));
+  }
+
+  /** The cable of a device's uplink: its label, and the patch panel and port it runs through. */
+  async setRun(device: Device, run: { cable: string; patch: string | null; patchPort: number | null }): Promise<void> {
+    await this.edit(device.path, (fm) => {
+      const cableKey = this.keyFor(fm, "cable", ["cable", "cable label", "cable_label", "cable id", "cable_id"]);
+      const patchKey = this.keyFor(fm, "patch", ["patch", "patch panel", "patch_panel", "via"]);
+      const portKey = this.keyFor(fm, "patch_port", ["patch_port", "patch port", "panel port", "panel_port"]);
+      if (run.cable.trim()) fm[cableKey] = run.cable.trim();
+      else delete fm[cableKey];
+      if (run.patch) fm[patchKey] = `[[${run.patch}]]`;
+      else delete fm[patchKey];
+      if (run.patch && run.patchPort !== null) fm[portKey] = run.patchPort;
+      else delete fm[portKey];
+    }, changeText("cable", runOf(device), runOf({ ...device, cable: run.cable.trim() || null, patch: run.patch, patchPort: run.patch ? run.patchPort : null })));
   }
 
   async setStatus(device: Device, status: DeviceStatus): Promise<void> {
     await this.edit(device.path, (fm) => {
       fm.status = status;
-    });
+    }, changeText("status", device.status, status));
   }
 
   async setManaged(device: Device, managed: boolean | null): Promise<void> {
@@ -261,7 +322,7 @@ export class LanStore {
   async setType(device: Device, type: string): Promise<void> {
     await this.edit(device.path, (fm) => {
       fm.device = type;
-    });
+    }, changeText("type", device.type, type));
   }
 
   async setMac(device: Device, mac: string): Promise<void> {
@@ -269,14 +330,14 @@ export class LanStore {
       const key = "MAC" in fm ? "MAC" : "mac";
       if (mac) fm[key] = mac;
       else delete fm[key];
-    });
+    }, changeText("MAC", device.ifaces[0]?.mac ?? null, mac || null));
   }
 
   async setAssignment(device: Device, assign: string): Promise<void> {
     await this.edit(device.path, (fm) => {
       if (assign) fm.assign = assign;
       else delete fm.assign;
-    });
+    }, changeText("assignment", device.ifaces[0]?.assign === "unknown" ? null : device.ifaces[0]?.assign, assign || null));
   }
 
   /** Writes back under whichever spelling the note already uses, so a hand-written key survives. */
@@ -348,11 +409,26 @@ export class LanStore {
     const file = this.fileFor(device.path);
     if (!file) return;
     const entry = `- ${this.today()} — ${watts} W${note.trim() ? ` · ${note.trim()}` : ""}`;
-    await this.app.vault.process(file, (text) => {
-      const heading = /^##\s+Power log\s*$/m.exec(text);
-      if (!heading) return `${text.replace(/\s*$/, "")}\n\n## Power log\n\n${entry}\n`;
-      const at = heading.index + heading[0].length;
-      return `${text.slice(0, at)}\n${entry}${text.slice(at)}`;
+    await this.tracked(file, `${file.basename}: power reading`, async () => {
+      await this.app.vault.process(file, (text) => {
+        const heading = /^##\s+Power log\s*$/m.exec(text);
+        if (!heading) return `${text.replace(/\s*$/, "")}\n\n## Power log\n\n${entry}\n`;
+        const at = heading.index + heading[0].length;
+        return `${text.slice(0, at)}\n${entry}${text.slice(at)}`;
+      });
+    });
+  }
+
+  /** A segment's firewall rules: what it may and may not reach. Empty lists are removed. */
+  async setRules(segment: Segment, rules: { allow: string[]; deny: string[] }): Promise<void> {
+    if (!segment.path) return;
+    await this.edit(segment.path, (fm) => {
+      const allowKey = this.keyFor(fm, "allow", ["allow", "may reach", "may_reach", "reaches"]);
+      const denyKey = this.keyFor(fm, "deny", ["deny", "block", "blocked"]);
+      if (rules.allow.length) fm[allowKey] = rules.allow;
+      else delete fm[allowKey];
+      if (rules.deny.length) fm[denyKey] = rules.deny;
+      else delete fm[denyKey];
     });
   }
 

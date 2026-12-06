@@ -33,12 +33,37 @@ Nothing is stored in the plugin. Every note works with it switched off.
   configured on a switch marked unmanaged, a port described that the device does not have); *gaps*
   are what is simply not written down yet, and what that costs you — including a link quietly
   running slower than either end could.
+  Where one change settles an issue, it's offered as a button named for the change — *Reserve
+  192.168.0.80 for cc:…* for a static address in the pool, *Move Telly to 192.168.0.254*, *Use /24*,
+  *Add a note for 10.0.0.254* — so fixing it is one tap, not a trip into YAML.
+- **Rules** — what may talk to what: a row per segment, a column per segment and the internet. Tap a
+  cell for not decided → allowed → blocked; it's written to the segment note as `allow:` / `deny:`,
+  and copies out in words or as a table to set the firewall from.
+- **Physical runs** — a link can carry its cable label and the patch panel and port it runs through,
+  so a run reads `Laptop :1 ─ C-014 ─ Patch A :7 ─ SW1 :3`. Patch panels are a device type of their
+  own, off the diagram; the Devices tab shows each one's ports and what's on them.
 - **Exports** — dnsmasq reservations, dnsmasq `host-record` (forward *and* reverse), `/etc/hosts`,
-  a Markdown table, CSV. Each says what it left out and why, because a silently missing reservation
-  is how a "static" address quietly moves one day.
+  a Markdown table, CSV, and the cable schedule. Each says what it left out and why, because a
+  silently missing reservation is how a "static" address quietly moves one day. The diagram saves
+  as an SVG or a PNG, as laid out, with the theme's colours resolved so it reads the same anywhere.
+- **Import** — paste a DHCP lease list (dnsmasq, ISC dhcpd), nmap output (normal or grepable) or a
+  router's client table; hosts already documented are matched by MAC, then address, and the new
+  ones are proposed as notes with a name, a guessed type and the right prefix.
+- **Search** — one box for names, hostnames, addresses, MACs typed any way, services, locations,
+  cable labels, segments by name, CIDR or VLAN id, and addresses nobody holds (which says where
+  they're free, and offers a device there).
+- **A change log per device** — every change made here to an address, VLAN, uplink, cable, status,
+  type, MAC or assignment is a dated line in the note's `changes:` list; the profile shows the
+  latest five. **Undo** takes back the last change (a window's Save or a bulk move counts as one),
+  but never over a note you've edited by hand since.
+- **Bulk edit** — tick devices in the Devices tab and move them to a segment (each gets its own new
+  address where the old one doesn't fit), onto another uplink, or to a status.
+- **On a phone** — pinch and fit, and a device's *neighbourhood*: its uplinks to the top of the tree
+  and what plugs into it, nothing else. The New device window offers the uplinks on the chosen
+  segment first, each with its free ports as chips.
 
-It never touches the network: no scanning, no SSH, no calls out. It is a documentation tool that
-happens to be able to check its own documentation.
+It never touches the network: no scanning, no SSH, no calls out (the import reads a scan *you* paste).
+It is a documentation tool that happens to be able to check its own documentation.
 
 ## The notes it reads
 
@@ -59,6 +84,9 @@ assign: static          # static | dhcp | reserved
 uplink: "[[SW1]]"       # this is what draws the diagram
 uplink_port: 3          # the far end: a port on SW1
 local_port: 1           # the near end: a port on this device
+cable: C-014            # the label on that cable
+patch: "[[Patch A]]"    # the patch panel it runs through
+patch_port: 7           # …and which of its ports
 ports: 8                # for anything others plug into
 poe_ports: [1, 2, 3]
 hostname: homepi
@@ -73,7 +101,7 @@ is ours, and the diagram labels the link `24⇄1`.
 
 **Device types** are `router`, `firewall`, `l2-switch`, `l3-switch`, `ap`, `extender`, `server`,
 `nas`, `sbc`, `vm`, `desktop`, `laptop`, `phone`, `tablet`, `tv`, `console`, `printer`, `camera`,
-`iot` and `other`, each with its own icon, and editable in settings. Written names are folded onto
+`iot`, `patch-panel` and `other`, each with its own icon, and editable in settings. Written names are folded onto
 them, most specific first: a plain `switch` is an `l2-switch`, "Cisco L3 switch" is an `l3-switch`,
 "managed switch" and "access point" land where you would expect. `managed:` is a property rather
 than a pair of types, because it is one bit of information and not a different kind of thing — and
@@ -81,7 +109,8 @@ it is three-state, since "nobody has said" must not be read as "it cannot do VLA
 
 A VLAN or subnet is a note tagged `Network/VLAN`, with `vlan` (omit it for an untagged subnet —
 which is what most home networks are), `cidr`, `gateway`, `dhcp_range`, `reserved`, `colour` and
-`purpose`. Multi-homed devices can use an `interfaces:` list of mappings instead of the flat fields;
+`purpose`, plus `allow:` and `deny:` lists of the segments (and `internet`) it may or may not start
+a connection to — written by the Rules tab, or by hand. Multi-homed devices can use an `interfaces:` list of mappings instead of the flat fields;
 `port_config:` describes access and trunk ports.
 
 **Parsing is deliberately tolerant.** These notes are written by hand and usually predate the
@@ -94,6 +123,14 @@ IP:
 
 yields the interface name, address, prefix and assignment, and keeps the rest of the sentence rather
 than dropping it. Refusing to read that would mean rewriting your notes to suit the code.
+
+**The change log** is a plain list the plugin appends to, oldest first:
+
+```yaml
+changes:
+  - "2026-12-06 address: 192.168.0.70/24 → 192.168.0.72/24"
+  - "2026-12-06 uplink: SW1, port 2 → SW1, port 4, our port 1"
+```
 
 ## Power and PoE
 
@@ -163,27 +200,33 @@ power (`error`), one device over the per-port limit (`warn`), and a PoE load wit
 
 ## Views, commands, settings
 
-One view with six tabs (topology, devices, addresses, power, health, export), on the `network` ribbon
-icon. One toolbar row: the tabs, and a ＋ for a new device or VLAN. The tree / VLAN-bands switch sits
-with the topology's zoom buttons, and a selected device's profile has ✎ to edit it; each gap on the
-Health tab has *Edit* too, since most are one field to fill in. On a phone the device list and a
+One view with seven tabs (topology, devices, addresses, rules, power, health, export), on the
+`network` ribbon icon. One toolbar row: the tabs, ↶ to undo (only when there's something to undo),
+🔍 to search, and a ＋ for a new device or VLAN, or an import. The tree / VLAN-bands switch and *save
+as an image* sit with the topology's zoom buttons, and a selected device's profile has ✎ to edit it
+and ◎ for its neighbourhood; each gap on the Health tab has *Edit* too, and the fix where there is
+one. Ctrl/Cmd+Z in the view undoes (not while you're typing). On a phone the device list and a
 device's interfaces become cards rather than tables off the right edge. Commands: *Open LAN*, *New
-device*, *New VLAN or subnet*, *Check the network*, and *Mark this note as a device* for a note you
-already keep elsewhere.
+device*, *New VLAN or subnet*, *Import devices from a scan or lease list*, *Search the network*,
+*Save the diagram as PNG / SVG*, *Undo the last edit made from the LAN views*, *Check the network*,
+and *Mark this note as a device* for a note you already keep elsewhere.
 
 The network is read once — one pass over the vault — and kept until a device or segment note
 changes; edits anywhere else no longer redraw the view, and each tab keeps its scroll position.
 
-Settings cover the two marker tags, the two folders, the local domain used by the exports, the
-layout and spacing, whether to draw the internet, whether retired kit counts, and the device-type
-list — each type an id, a label, a [Lucide](https://lucide.dev) icon name, and whether other
-devices can plug into it.
+Settings are pages. **General:** the two marker tags, the two folders and the hub note; the layout
+and spacing, whether to draw the internet, whether retired kit counts; and the device-type list —
+each type an id, a label, a [Lucide](https://lucide.dev) icon name, and whether other devices can
+plug into it. **Features**, each with its switch on top of its page: health checks, power and PoE
+(with the unit rate), rules, exports (with the local domain), import, and the change log. Off hides
+the feature's tab, buttons, commands and checks; what it wrote stays in the notes.
 
 ## Vault access
 
 A device or segment can live anywhere, found by its tag as well as by its folder, so Brewin LAN reads
 the frontmatter of every note (from Obsidian's metadata cache) to find them. It writes only to device
-and segment notes, and to the export notes you ask it for. Nothing leaves your device.
+and segment notes, to the export notes and diagram images you ask it for, and — when you undo
+creating one — moves a note it made to the trash. Nothing leaves your device.
 
 ## Installing
 

@@ -5,6 +5,8 @@
 // keeps its own copy of the network.
 
 /** How an address was come by, which decides whether it belongs in a DHCP pool or outside one. */
+import type { ChangeEntry } from "./changelog";
+
 export type Assignment = "static" | "dhcp" | "reserved" | "unknown";
 
 export type DeviceStatus = "active" | "planned" | "offline" | "retired";
@@ -115,6 +117,11 @@ export interface Device {
   uplinkPort: number | null;
   /** The **near** end: which port on *this* device the link uses. */
   localPort: number | null;
+  /** The label on the cable of that link (`C-014`), as written on the cable itself. */
+  cable: string | null;
+  /** The patch panel the link runs through, by name, and which of its ports. */
+  patch: string | null;
+  patchPort: number | null;
   /**
    * Managed, unmanaged, or not recorded. Null is deliberately distinct from `false`: "nobody has
    * said" must not be read as "it cannot do VLANs", or the health check invents faults.
@@ -131,6 +138,8 @@ export interface Device {
   /** IPv6 addresses are recorded and displayed but deliberately not used for maths. */
   ipv6: string[];
   notes: string | null;
+  /** What the plugin changed, and when, oldest first (`changes:`). */
+  changes: ChangeEntry[];
   mtime: number;
 }
 
@@ -168,6 +177,10 @@ export interface Segment {
   /** CSS colour or a palette slot name from the note; null means "take the next palette slot". */
   colour: string | null;
   purpose: string | null;
+  /** What this segment may start a connection to: other segments by name, or `internet`. */
+  allow: string[];
+  /** What it may not. A target in neither list hasn't been decided yet. */
+  deny: string[];
 }
 
 export type Severity = "error" | "warn" | "info";
@@ -180,4 +193,17 @@ export interface Issue {
   path: string | null;
   /** A second note involved, for conflicts. */
   otherPath?: string | null;
+  /** The change that would settle it, when there's one obvious change to make. */
+  fix?: Fix;
 }
+
+/**
+ * One change that settles an issue, as data: the Health tab shows `label` on a button and the store
+ * makes the change. Only offered where the right change isn't a judgement call.
+ */
+export type Fix =
+  | { kind: "address"; path: string; cidr: string; label: string }
+  | { kind: "assign"; path: string; assign: "static" | "reserved"; label: string }
+  | { kind: "clear-local-port"; path: string; label: string }
+  | { kind: "drop-rule"; path: string; name: string; label: string }
+  | { kind: "new-device"; title: string; type: string; ip: string; prefix: number | null; label: string };

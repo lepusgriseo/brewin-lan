@@ -1,3 +1,4 @@
+import { choiceLabel, freePorts, uplinkChoices } from "./guide";
 import { App, Modal, Notice, Setting } from "obsidian";
 import { DeviceType, isManageable } from "./deviceTypes";
 import { normaliseMac, parseAddress } from "./ip";
@@ -17,6 +18,7 @@ const STATUSES: DeviceStatus[] = ["active", "planned", "offline", "retired"];
 export class DeviceModal extends Modal {
   private fields: NewDeviceFields;
   private segment: Segment | null = null;
+  private run: { cable: string; patch: string | null; patchPort: number | null };
 
   constructor(
     app: App,
@@ -48,6 +50,7 @@ export class DeviceModal extends Modal {
       managed: editing?.managed ?? null,
       location: editing?.location ?? "",
     };
+    this.run = { cable: editing?.cable ?? "", patch: editing?.patch ?? null, patchPort: editing?.patchPort ?? null };
   }
 
   onOpen(): void {
@@ -116,6 +119,7 @@ export class DeviceModal extends Modal {
           this.segment = this.net.segments.find((s) => segmentKey(s) === v) ?? null;
           this.fields.vlan = this.segment?.vlanId ?? null;
           this.fields.prefix = this.segment?.cidr?.prefix ?? this.fields.prefix;
+          fillUplinks();
           if (this.segment && ipInput && !ipInput.value) {
             const free = nextFreeIn(this.net, this.segment, { avoidPool: this.fields.assign !== "dhcp" });
             if (free) {
@@ -175,8 +179,44 @@ export class DeviceModal extends Modal {
     // A link has two ends and both are worth recording: the port it lands on at the far end, and
     // the port it leaves from here. Tracing a cable needs both, and the near port is occupied on
     // this device whether or not anything else knows about it.
-    const hostsList = this.net.devices.filter((d) => this.types.find((t) => t.id === d.type)?.hosts && d.path !== this.editing?.path);
     let portsRow: Setting | null = null;
+    let uplinkSelect: HTMLSelectElement | null = null;
+    let theirPort: HTMLInputElement | null = null;
+    let portChips: HTMLElement | null = null;
+    // The uplinks on offer, best first for the segment picked: what's already on it, then what has
+    // a free port. Rebuilt when the segment changes.
+    const fillUplinks = (): void => {
+      if (!uplinkSelect) return;
+      const current = this.fields.uplink ?? "";
+      uplinkSelect.empty();
+      uplinkSelect.createEl("option", { value: "", text: "— none —" });
+      const choices = uplinkChoices(this.net, this.segment, this.types, this.editing?.path ?? null);
+      for (const c of choices) uplinkSelect.createEl("option", { value: c.device.title, text: choiceLabel(c) });
+      if (current && !choices.some((c) => c.device.title === current)) uplinkSelect.createEl("option", { value: current, text: `${current} (not a known host)` });
+      uplinkSelect.value = current;
+    };
+    // Its free ports as chips: one tap fills "their port".
+    const drawPortChips = (): void => {
+      if (!portChips) return;
+      portChips.empty();
+      const host = this.net.devices.find((d) => d.title === this.fields.uplink);
+      if (!host) return;
+      const free = freePorts(this.net, host);
+      if (!free.length) {
+        portChips.createSpan({ cls: "brewin-lan-muted", text: host.ports === null ? `${host.title}'s port count isn't recorded.` : `No free ports on ${host.title}.` });
+        return;
+      }
+      portChips.createSpan({ cls: "brewin-lan-muted", text: "Free: " });
+      for (const p of free.slice(0, 48)) {
+        const chip = portChips.createEl("button", { cls: "brewin-lan-chip brewin-lan-portpick" + (this.fields.uplinkPort === p ? " is-cta" : ""), text: String(p) });
+        chip.setAttr("aria-label", `Port ${p} on ${host.title}`);
+        chip.addEventListener("click", () => {
+          this.fields.uplinkPort = p;
+          if (theirPort) theirPort.value = String(p);
+          drawPortChips();
+        });
+      }
+    };
     const describePorts = (): void => {
       const uplink = this.fields.uplink;
       portsRow?.setName(uplink ? `Ports on the link to ${uplink}` : "Ports on the link");
@@ -186,36 +226,68 @@ export class DeviceModal extends Modal {
           : "Pick an uplink first."
       );
       portsRow?.settingEl.toggleClass("brewin-lan-hidden", !uplink);
+      portChips?.toggleClass("brewin-lan-hidden", !uplink);
+      drawPortChips();
     };
 
     new Setting(contentEl)
       .setName("Uplink")
       .setDesc("The switch, router or AP it connects to — this is what draws the topology.")
       .addDropdown((d) => {
-        d.addOption("", "— none —");
-        hostsList.forEach((h) => {
-          d.addOption(h.title, h.title);
-        });
-        d.setValue(this.fields.uplink ?? "").onChange((v) => {
+        uplinkSelect = d.selectEl;
+        fillUplinks();
+        d.onChange((v) => {
+          if (v !== this.fields.uplink) this.fields.uplinkPort = null;
+          if (theirPort) theirPort.value = this.fields.uplinkPort === null ? "" : String(this.fields.uplinkPort);
           this.fields.uplink = v || null;
           describePorts();
         });
       });
 
     portsRow = new Setting(contentEl)
-      .addText((t) =>
-        t
-          .setPlaceholder("their port")
+      .addText((t) => {
+        theirPort = t.inputEl;
+        t.setPlaceholder("their port")
           .setValue(this.fields.uplinkPort === null ? "" : String(this.fields.uplinkPort))
-          .onChange((v) => (this.fields.uplinkPort = v.trim() === "" ? null : Number(v) || null))
-      )
+          .onChange((v) => {
+            this.fields.uplinkPort = v.trim() === "" ? null : Number(v) || null;
+            drawPortChips();
+          });
+      })
       .addText((t) =>
         t
           .setPlaceholder("our port")
           .setValue(this.fields.localPort === null ? "" : String(this.fields.localPort))
           .onChange((v) => (this.fields.localPort = v.trim() === "" ? null : Number(v) || null))
       );
+    portChips = contentEl.createDiv({ cls: "brewin-lan-portpicks" });
     describePorts();
+
+    // The cable itself: its label, and the patch panel it runs through, if any. Only for an edit —
+    // a new device's cable gets its label once it's in the wall.
+    if (this.editing && (this.net.panels.length || this.run.cable || this.run.patch)) {
+      new Setting(contentEl)
+        .setName("Cable label")
+        .setDesc("What's written on the cable of this link, so the far end can be found.")
+        .addText((t) => t.setPlaceholder("C-014").setValue(this.run.cable).onChange((v) => (this.run.cable = v)));
+      new Setting(contentEl)
+        .setName("Through a patch panel")
+        .setDesc("Which panel, and which of its ports.")
+        .addDropdown((d) => {
+          d.addOption("", "— direct —");
+          this.net.panels.forEach((p) => {
+            d.addOption(p.title, p.title);
+          });
+          if (this.run.patch && !this.net.panels.some((p) => p.title === this.run.patch)) d.addOption(this.run.patch, `${this.run.patch} (no note)`);
+          d.setValue(this.run.patch ?? "").onChange((v) => (this.run.patch = v || null));
+        })
+        .addText((t) =>
+          t
+            .setPlaceholder("port")
+            .setValue(this.run.patchPort === null ? "" : String(this.run.patchPort))
+            .onChange((v) => (this.run.patchPort = v.trim() === "" ? null : Number(v) || null))
+        );
+    }
 
     portsSetting = new Setting(contentEl)
       .setName("Ports on this device")
@@ -268,6 +340,9 @@ export class DeviceModal extends Modal {
       await this.store.setAssignment(device, this.fields.assign);
       await this.store.setUplink(device, this.fields.uplink, this.fields.uplinkPort, this.fields.localPort);
       await this.store.setManaged(device, this.fields.managed);
+      if (this.run.cable !== (device.cable ?? "") || this.run.patch !== device.patch || this.run.patchPort !== device.patchPort) {
+        await this.store.setRun(device, this.run);
+      }
       new Notice(`${device.title} updated.`);
     } else {
       const parsed = this.fields.ip ? parseAddress(this.fields.ip) : null;

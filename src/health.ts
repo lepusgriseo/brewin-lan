@@ -9,12 +9,14 @@
 // The point of the split is that `error` should be empty on a healthy network, so a non-empty
 // error list means something really is broken rather than merely undocumented.
 
+import { unknownTargets } from "./rules";
+import { runIssues } from "./runs";
 import { findType, hostsOthers, isManageable, DeviceType } from "./deviceTypes";
 import { cidrsOverlap, inRange, inSubnet, intToIp, ipToInt } from "./ip";
-import { inPool, isReserved, Network, parentLinks, segmentKey, segmentLabel } from "./network";
+import { inPool, isReserved, Network, nextFreeIn, parentLinks, segmentKey, segmentLabel } from "./network";
 import { formatSpeed, formatSpeeds, linkVerdict, resolvePort } from "./ports";
 import { formatWatts, poeSupplies } from "./power";
-import { Issue } from "./types";
+import { Fix, Issue, Segment } from "./types";
 
 export interface HealthOptions {
   types: DeviceType[];
@@ -24,11 +26,23 @@ export interface HealthOptions {
 
 const ORDER: Record<string, number> = { error: 0, warn: 1, info: 2 };
 
+/** The issues to show, given which features are switched on: none with health checks off. */
+export function shownIssues(issues: Issue[], on: { healthOn: boolean; powerOn: boolean; rulesOn: boolean }): Issue[] {
+  if (!on.healthOn) return [];
+  return issues.filter((i) => (on.powerOn || !i.code.startsWith("poe-")) && (on.rulesOn || !i.code.startsWith("rule-")));
+}
+
 export function findIssues(net: Network, opts: HealthOptions): Issue[] {
   const issues: Issue[] = [];
   const live = net.placements.filter((p) => opts.includeRetired || p.device.status !== "retired");
-  const add = (severity: Issue["severity"], code: string, message: string, path: string | null, otherPath?: string | null): void => {
-    issues.push({ code, severity, message, path, otherPath });
+  const add = (severity: Issue["severity"], code: string, message: string, path: string | null, otherPath?: string | null, fix?: Fix | null): void => {
+    issues.push(fix ? { code, severity, message, path, otherPath, fix } : { code, severity, message, path, otherPath });
+  };
+  // Where a device on a segment could move to: the next address outside the pool nobody holds.
+  const moveTo = (segment: Segment, path: string, title: string): Fix | null => {
+    const free = nextFreeIn(net, segment, { avoidPool: true });
+    if (!free || !segment.cidr) return null;
+    return { kind: "address", path, cidr: `${free}/${segment.cidr.prefix}`, label: `Move ${title} to ${free}` };
   };
 
   // ── Address clashes ────────────────────────────────────────────────────────
@@ -40,7 +54,9 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
   for (const [ip, holders] of [...byIp].sort((a, b) => a[0] - b[0])) {
     if (holders.length < 2) continue;
     const who = holders.map((h) => `${h.device.title} (${h.iface.name})`).join(", ");
-    add("error", "duplicate-ip", `${intToIp(ip)} is claimed by ${holders.length} interfaces: ${who}.`, holders[0].device.path, holders[1].device.path);
+    const mover = holders[1];
+    const fix = mover.segment && mover.iface === mover.device.ifaces[0] ? moveTo(mover.segment, mover.device.path, mover.device.title) : null;
+    add("error", "duplicate-ip", `${intToIp(ip)} is claimed by ${holders.length} interfaces: ${who}.`, holders[0].device.path, holders[1].device.path, fix);
   }
 
   const byMac = new Map<string, typeof live>();
@@ -58,6 +74,8 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
   // ── Addresses against their segment ────────────────────────────────────────
   for (const p of live) {
     const { device, iface, segment, ipInt } = p;
+    // Fixes write the flat `ip:` field, which is the first interface; others are edited by hand.
+    const primary = iface === device.ifaces[0];
     if (iface.vlan !== null && !net.segments.some((s) => s.vlanId === iface.vlan)) {
       add("warn", "unknown-vlan", `${device.title} (${iface.name}) is tagged VLAN ${iface.vlan}, which has no segment note.`, device.path);
     }
@@ -72,7 +90,8 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
         "ip-outside-segment",
         `${device.title} (${iface.name}) is on ${segmentLabel(segment)} but ${iface.ip} is outside ${segment.cidrText}.`,
         device.path,
-        segment.path
+        segment.path,
+        primary ? moveTo(segment, device.path, device.title) : null
       );
     }
     if (iface.prefix !== null && segment.cidr && iface.prefix !== segment.cidr.prefix) {
@@ -80,7 +99,9 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
         "warn",
         "prefix-mismatch",
         `${device.title} (${iface.name}) uses /${iface.prefix} but ${segmentLabel(segment)} is ${segment.cidrText}.`,
-        device.path
+        device.path,
+        null,
+        primary ? { kind: "address", path: device.path, cidr: `${iface.ip}/${segment.cidr.prefix}`, label: `Use /${segment.cidr.prefix}` } : null
       );
     }
     if (iface.assign !== "dhcp" && inPool(ipInt, segment)) {
@@ -90,11 +111,26 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
         "static-in-pool",
         `${device.title} holds ${how}, ${iface.ip}, inside the DHCP pool of ${segmentLabel(segment)} — the server can hand it to something else.`,
         device.path,
-        segment.path
+        segment.path,
+        // With a MAC, the address can stay where it is as a reservation; without one it has to move.
+        iface.mac
+          ? { kind: "assign", path: device.path, assign: "reserved", label: `Reserve ${iface.ip} for ${iface.mac}` }
+          : primary
+            ? moveTo(segment, device.path, device.title)
+            : null
       );
     }
     if (iface.assign === "dhcp" && segment.pool && !inRange(ipInt, segment.pool) && !isReserved(ipInt, segment)) {
-      add("info", "dhcp-outside-pool", `${device.title} is marked DHCP but ${iface.ip} is outside the pool of ${segmentLabel(segment)}.`, device.path);
+      add(
+        "info",
+        "dhcp-outside-pool",
+        `${device.title} is marked DHCP but ${iface.ip} is outside the pool of ${segmentLabel(segment)}.`,
+        device.path,
+        null,
+        iface.mac
+          ? { kind: "assign", path: device.path, assign: "reserved", label: `Reserve ${iface.ip} for ${iface.mac}` }
+          : { kind: "assign", path: device.path, assign: "static", label: "Mark it static" }
+      );
     }
   }
 
@@ -226,7 +262,11 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
       add("info", "no-uplink", `${device.title} has no uplink, so the diagram can only draw it on its own.`, device.path);
     }
     if (link.localPort !== null && device.uplink === null) {
-      add("warn", "local-port-without-uplink", `${device.title} records its own port ${link.localPort} as used by a link, but names no uplink.`, device.path);
+      add("warn", "local-port-without-uplink", `${device.title} records its own port ${link.localPort} as used by a link, but names no uplink.`, device.path, null, {
+        kind: "clear-local-port",
+        path: device.path,
+        label: `Clear port ${link.localPort}`,
+      });
     }
     if (!opts.types.some((t) => t.id === device.type)) {
       add("warn", "unknown-type", `${device.title} has device type "${device.type}", which isn't one of the configured types.`, device.path);
@@ -345,13 +385,38 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
     }
   }
 
+  // A rule naming a segment that doesn't exist says nothing about any segment that does.
+  for (const { from, name } of unknownTargets(net)) {
+    add("warn", "rule-unknown-target", `${segmentLabel(from)}'s rules name "${name}", which is no segment here.`, from.path, null, from.path ? {
+      kind: "drop-rule",
+      path: from.path,
+      name,
+      label: `Take "${name}" out of the rules`,
+    } : null);
+  }
+
+  // Cables and patch panels: shared panel ports, a label on two cables, a panel with no note.
+  for (const r of runIssues(net)) {
+    const d = net.byPath.get(r.path);
+    if (!opts.includeRetired && d?.status === "retired") continue;
+    const panel = r.code === "patch-unknown" ? net.byPath.get(r.path)?.patch ?? null : null;
+    add(r.severity, r.code, r.message, r.path, r.otherPath, panel ? { kind: "new-device", title: panel, type: "patch-panel", ip: "", prefix: null, label: `Add a note for ${panel}` } : null);
+  }
+
   // Unclaimed gateways come last: useful, but never urgent.
   for (const segment of net.segments) {
     const gateway = segment.gateway === null ? null : ipToInt(segment.gateway);
     if (gateway === null) continue;
     const held = net.placements.some((p) => p.ipInt === gateway && p.segment !== null && segmentKey(p.segment) === segmentKey(segment));
     if (!held) {
-      add("info", "gateway-undocumented", `Nothing documents ${segment.gateway}, the gateway of ${segmentLabel(segment)}.`, segment.path);
+      add("info", "gateway-undocumented", `Nothing documents ${segment.gateway}, the gateway of ${segmentLabel(segment)}.`, segment.path, null, {
+        kind: "new-device",
+        title: `${segment.title} gateway`,
+        type: "router",
+        ip: segment.gateway as string,
+        prefix: segment.cidr?.prefix ?? null,
+        label: `Add a note for ${segment.gateway}`,
+      });
     }
   }
 

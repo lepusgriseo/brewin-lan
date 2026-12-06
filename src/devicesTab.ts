@@ -1,9 +1,11 @@
-import { setIcon } from "obsidian";
-import { typeIcon, typeLabel } from "./deviceTypes";
+import { planSegmentMove, planUplinkMove } from "./bulk";
+import { panelPorts, runText } from "./runs";
+import { Notice, setIcon } from "obsidian";
+import { findType, typeIcon, typeLabel } from "./deviceTypes";
 import { compareIps } from "./ip";
 import { linkPorts, segmentKey, segmentLabel } from "./network";
 import { ViewContext } from "./viewContext";
-import { Device } from "./types";
+import { Device, DeviceStatus } from "./types";
 
 export interface DeviceFilters {
   search: string;
@@ -11,9 +13,12 @@ export interface DeviceFilters {
   segment: string;
   status: string;
   sort: "name" | "ip" | "type" | "status";
+  /** Ticking rows to change several at once. */
+  selecting: boolean;
+  picked: string[];
 }
 
-export const DEFAULT_FILTERS: DeviceFilters = { search: "", type: "", segment: "", status: "", sort: "ip" };
+export const DEFAULT_FILTERS: DeviceFilters = { search: "", type: "", segment: "", status: "", sort: "ip", selecting: false, picked: [] };
 
 /** The inventory: every device, filterable, with the things worth scanning for in columns. */
 export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: DeviceFilters): void {
@@ -42,12 +47,21 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   statusSelect.value = filters.status;
 
   const count = bar.createSpan({ cls: "brewin-lan-filter-count" });
+  const selectBtn = bar.createEl("button", { cls: "brewin-lan-chip" + (filters.selecting ? " is-cta" : ""), text: filters.selecting ? "Done" : "Select" });
+  selectBtn.setAttr("aria-label", filters.selecting ? "Stop selecting" : "Select several devices to move at once");
+  selectBtn.addEventListener("click", () => {
+    filters.selecting = !filters.selecting;
+    filters.picked = [];
+    ctx.refresh();
+  });
+  const bulkBar = filters.selecting ? root.createDiv({ cls: "brewin-lan-bulkbar" }) : null;
 
   const table = root.createEl("table", { cls: "brewin-lan-table brewin-lan-device-table" });
   const head = table.createEl("thead").createEl("tr");
   // `secondary` columns are dropped on a narrow screen rather than pushing the table into a
   // sideways scroll — a phone can spare the MAC and the room, not the address.
   const columns: { label: string; sort?: DeviceFilters["sort"]; secondary?: boolean }[] = [
+    ...(filters.selecting ? [{ label: "✓" }] : []),
     { label: "" },
     { label: "Device", sort: "name" },
     { label: "Type", sort: "type" },
@@ -60,6 +74,70 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   ];
   const body = table.createEl("tbody");
 
+  // What to do with the ticked rows: move them to a segment or an uplink, or set their status.
+  const drawBulk = (): void => {
+    if (!bulkBar) return;
+    bulkBar.empty();
+    const picked = filters.picked.map((p) => ctx.net.byPath.get(p)).filter((d): d is Device => !!d);
+    bulkBar.createSpan({ cls: "brewin-lan-bulk-count", text: picked.length ? `${picked.length} selected` : "Tick the devices to move" });
+    if (!picked.length) return;
+    const menu = (label: string, options: [string, string][], run: (value: string) => Promise<string>) => {
+      const sel = bulkBar.createEl("select", { cls: "dropdown brewin-lan-bulk-select" });
+      sel.setAttr("aria-label", label);
+      sel.createEl("option", { value: "", text: label });
+      for (const [v, t] of options) sel.createEl("option", { value: v, text: t });
+      sel.addEventListener("change", () => {
+        if (!sel.value) return;
+        sel.disabled = true;
+        void run(sel.value).then((msg) => {
+          new Notice(msg);
+          filters.picked = [];
+          ctx.store.invalidate();
+          ctx.refresh();
+        });
+      });
+    };
+    menu(
+      "Move to segment…",
+      ctx.net.segments.map((s) => [segmentKey(s), segmentLabel(s)]),
+      async (key) => {
+        const segment = ctx.net.segments.find((s) => segmentKey(s) === key);
+        if (!segment) return "That segment has gone.";
+        const plan = planSegmentMove(ctx.net, picked, segment);
+        for (const m of plan) {
+          if (m.problem) continue;
+          if (m.address) await ctx.store.setAddress(m.device, m.address);
+          await ctx.store.setVlan(m.device, m.vlan);
+        }
+        const moved = plan.filter((m) => !m.problem);
+        const renumbered = moved.filter((m) => m.address).length;
+        const left = plan.filter((m) => m.problem).map((m) => `${m.device.title} (${m.problem})`);
+        return `Moved ${moved.length} to ${segmentLabel(segment)}${renumbered ? `, ${renumbered} with a new address` : ""}.${left.length ? ` Left: ${left.join(", ")}.` : ""}`;
+      }
+    );
+    const hosts = ctx.net.devices.filter((d) => findType(d.type, ctx.settings.deviceTypes).hosts && d.status !== "retired");
+    menu(
+      "Move to uplink…",
+      hosts.map((h) => [h.path, h.title]),
+      async (path) => {
+        const host = ctx.net.byPath.get(path);
+        if (!host) return "That device has gone.";
+        const plan = planUplinkMove(ctx.net, picked, host);
+        for (const m of plan) if (!m.problem) await ctx.store.setUplink(m.device, host.title, null, m.device.localPort);
+        const left = plan.filter((m) => m.problem).map((m) => `${m.device.title} (${m.problem})`);
+        return `${plan.length - left.length} now hang off ${host.title}, ports cleared: set each in its Edit window.${left.length ? ` Left: ${left.join(", ")}.` : ""}`;
+      }
+    );
+    menu(
+      "Set status…",
+      (["active", "planned", "offline", "retired"] as const).map((s) => [s, s]),
+      async (status) => {
+        for (const d of picked) await ctx.store.setStatus(d, status as DeviceStatus);
+        return `${picked.length} set to ${status}.`;
+      }
+    );
+  };
+
   const draw = (): void => {
     body.empty();
     const rows = select(ctx, filters);
@@ -68,8 +146,20 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
       body.createEl("tr").createEl("td", { attr: { colspan: String(columns.length) }, cls: "brewin-lan-muted", text: "Nothing matches." });
       return;
     }
+    drawBulk();
     for (const device of rows) {
       const tr = body.createEl("tr");
+      if (filters.selecting) {
+        const cell = tr.createEl("td", { cls: "brewin-lan-cell-pick" });
+        // The label is the target, so a thumb doesn't have to land on a 24 px box.
+        const box = cell.createEl("label", { cls: "brewin-lan-pick" }).createEl("input", { type: "checkbox" });
+        box.checked = filters.picked.includes(device.path);
+        box.setAttr("aria-label", `Select ${device.title}`);
+        box.addEventListener("change", () => {
+          filters.picked = box.checked ? [...filters.picked, device.path] : filters.picked.filter((p) => p !== device.path);
+          drawBulk();
+        });
+      }
       const problems = ctx.issuesFor(device.path);
       const worst = problems.some((p) => p.severity === "error") ? "error" : problems.some((p) => p.severity === "warn") ? "warn" : null;
 
@@ -169,6 +259,42 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   });
 
   draw();
+  renderPanels(root, ctx);
+}
+
+/** Each patch panel's ports, with the cable and the device on each: the panel as it is on the wall. */
+function renderPanels(root: HTMLElement, ctx: ViewContext): void {
+  if (!ctx.net.panels.length) return;
+  const section = root.createDiv({ cls: "brewin-lan-panels" });
+  const head = section.createDiv({ cls: "brewin-lan-section-head" });
+  head.createSpan({ cls: "brewin-lan-section-title", text: "Patch panels" });
+  head.createSpan({ cls: "brewin-lan-count", text: String(ctx.net.panels.length) });
+  for (const panel of [...ctx.net.panels].sort((a, b) => a.title.localeCompare(b.title))) {
+    const box = section.createDiv({ cls: "brewin-lan-panel" });
+    const title = box.createDiv({ cls: "brewin-lan-panel-title" });
+    const link = title.createSpan({ cls: "brewin-lan-link", text: panel.title });
+    link.addEventListener("click", () => ctx.open(panel.path));
+    const ports = panelPorts(ctx.net, panel);
+    const used = ports.filter((p) => p.runs.length).length;
+    title.createSpan({ cls: "brewin-lan-muted", text: ` · ${used} of ${ports.length} ports used${panel.location ? ` · ${panel.location}` : ""}` });
+    if (!ports.length) {
+      box.createDiv({ cls: "brewin-lan-muted", text: "No ports recorded: set `ports:` on its note, or name it from a device's cable." });
+      continue;
+    }
+    const grid = box.createDiv({ cls: "brewin-lan-panel-grid" });
+    for (const p of ports) {
+      const cell = grid.createDiv({ cls: "brewin-lan-panel-port" + (p.runs.length ? " is-used" : "") + (p.runs.length > 1 ? " is-clash" : "") });
+      cell.createDiv({ cls: "brewin-lan-panel-n", text: String(p.port) });
+      for (const r of p.runs) {
+        const who = cell.createDiv({ cls: "brewin-lan-panel-who" });
+        const name = who.createSpan({ cls: "brewin-lan-link", text: r.device.title });
+        name.addEventListener("click", () => ctx.focus(r.device.path));
+        if (r.cable) who.createSpan({ cls: "brewin-lan-muted brewin-lan-mono", text: ` ${r.cable}` });
+      }
+      cell.setAttr("aria-label", p.runs.length ? `Port ${p.port}: ${p.runs.map(runText).join("; ")}` : `Port ${p.port}: free`);
+      cell.setAttr("title", cell.getAttr("aria-label") ?? "");
+    }
+  }
 }
 
 function select(ctx: ViewContext, filters: DeviceFilters): Device[] {

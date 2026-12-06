@@ -1,26 +1,33 @@
-import { ItemView, Menu, setIcon, TFile, WorkspaceLeaf } from "obsidian";
-import { findIssues, countBySeverity } from "./health";
+import { stepLabel } from "./undo";
+import { SearchModal } from "./searchModal";
+import { buildTopology } from "./topology";
+import { saveDiagram } from "./topoExport";
+import { ItemView, Menu, Notice, setIcon, TFile, WorkspaceLeaf } from "obsidian";
+import { findIssues, countBySeverity, shownIssues } from "./health";
 import { DeviceModal } from "./deviceModal";
 import { SegmentModal } from "./segmentModal";
-import { renderTopology, TopoState } from "./topologyTab";
+import { ImportModal } from "./importModal";
+import { drawnNetwork, renderTopology, TopoState } from "./topologyTab";
 import { renderDevices, DeviceFilters, DEFAULT_FILTERS } from "./devicesTab";
 import { renderAddresses, AddressState } from "./addressesTab";
 import { renderHealth } from "./healthTab";
+import { renderRules } from "./rulesTab";
 import { renderPower } from "./powerTab";
 import { renderExport, ExportState } from "./exportTab";
 import { colourFor, ViewContext } from "./viewContext";
 import type BrewinLanPlugin from "./main";
 import { Device, Issue, Segment } from "./types";
-import { Network } from "./network";
+import { Network, segmentKey } from "./network";
 
 export const LAN_VIEW_TYPE = "brewin-lan";
 
-type Tab = "topology" | "devices" | "addresses" | "power" | "health" | "export";
+type Tab = "topology" | "devices" | "addresses" | "rules" | "power" | "health" | "export";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "topology", label: "Topology", icon: "git-fork" },
   { id: "devices", label: "Devices", icon: "list" },
   { id: "addresses", label: "Addresses", icon: "layout-grid" },
+  { id: "rules", label: "Rules", icon: "shield" },
   { id: "power", label: "Power", icon: "zap" },
   { id: "health", label: "Health", icon: "stethoscope" },
   { id: "export", label: "Export", icon: "file-down" },
@@ -40,7 +47,7 @@ export class LanView extends ItemView {
 
   constructor(leaf: WorkspaceLeaf, private plugin: BrewinLanPlugin) {
     super(leaf);
-    this.topo = { mode: plugin.settings.layoutMode, pan: { x: 0, y: 0 }, zoom: 1, selected: null, highlight: null, fitted: false };
+    this.topo = { mode: plugin.settings.layoutMode, pan: { x: 0, y: 0 }, zoom: 1, selected: null, highlight: null, fitted: false, around: null };
     this.exportState = { format: plugin.settings.lastExport, includePlanned: false };
   }
 
@@ -55,7 +62,38 @@ export class LanView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    // Ctrl/Cmd+Z undoes the plugin's last edit, except while typing, where it undoes the typing.
+    this.registerDomEvent(this.contentEl, "keydown", (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      e.preventDefault();
+      void this.undo();
+    });
     this.render();
+  }
+
+  async undo(): Promise<void> {
+    new Notice(await this.plugin.store.undoLast());
+    this.render();
+  }
+
+  /** The search box, over the network as it is now. */
+  openSearch(): void {
+    const ctx = this.context();
+    new SearchModal(this.app, ctx.net, {
+      device: (path, isPanel) => (isPanel ? ctx.open(path) : this.focus(path)),
+      segment: (path) => {
+        // A segment is shown by lighting it on the diagram, the way its legend chip does.
+        const s = ctx.net.segments.find((x) => x.path === path);
+        this.topo.highlight = s ? segmentKey(s) : null;
+        this.topo.selected = null;
+        this.tab = "topology";
+        this.render();
+      },
+      free: (hit) =>
+        new DeviceModal(this.app, this.plugin.store, ctx.net, this.plugin.settings.deviceTypes, () => this.render(), null, { ip: hit.ip, segment: hit.segment }).open(),
+    }).open();
   }
 
   /** Show a device on the diagram — used by every "◎" and cross-link in the other tabs. */
@@ -65,10 +103,28 @@ export class LanView extends ItemView {
     this.render();
   }
 
+  /** The diagram as it's laid out now, saved as an image beside the export notes. */
+  async saveImage(format: "svg" | "png"): Promise<string | null> {
+    const ctx = this.context();
+    const s = this.plugin.settings;
+    const topo = buildTopology(drawnNetwork(ctx.net, this.topo), {
+      mode: this.topo.mode,
+      nodeSpacing: s.nodeSpacing,
+      levelSpacing: s.levelSpacing,
+      showInternet: s.showInternet,
+      types: s.deviceTypes,
+      includeRetired: s.includeRetired,
+    });
+    return saveDiagram(this.contentEl, ctx, topo, this.topo.mode, format);
+  }
+
   private context(): ViewContext {
     const net = this.plugin.store.network();
     if (this.checked?.net !== net) {
-      this.checked = { net, issues: findIssues(net, { types: this.plugin.settings.deviceTypes, includeRetired: this.plugin.settings.includeRetired }) };
+      this.checked = {
+        net,
+        issues: shownIssues(findIssues(net, { types: this.plugin.settings.deviceTypes, includeRetired: this.plugin.settings.includeRetired }), this.plugin.settings),
+      };
     }
     const issues = this.checked.issues;
     const byPath = new Map<string, Issue[]>();
@@ -117,7 +173,10 @@ export class LanView extends ItemView {
     const toolbar = root.createDiv({ cls: "brewin-lan-toolbar" });
     const tabs = toolbar.createDiv({ cls: "brewin-lan-tabs" });
     const counts = countBySeverity(ctx.issues);
-    for (const tab of TABS) {
+    const s = this.plugin.settings;
+    const shown = TABS.filter((t) => (t.id !== "power" || s.powerOn) && (t.id !== "rules" || s.rulesOn) && (t.id !== "health" || s.healthOn) && (t.id !== "export" || s.exportsOn));
+    if (!shown.some((t) => t.id === this.tab)) this.tab = "topology";
+    for (const tab of shown) {
       const button = tabs.createEl("button", { cls: "brewin-lan-tab" + (this.tab === tab.id ? " is-on" : "") });
       const icon = button.createSpan({ cls: "brewin-lan-tab-icon" });
       setIcon(icon, tab.icon);
@@ -135,6 +194,19 @@ export class LanView extends ItemView {
     // One add button. On a phone the old row of chips — layout, device, VLAN, edit, refresh — was a
     // second toolbar under the tabs; the layout switch now sits with the zoom controls, editing with
     // the device it edits, and the refresh did nothing the view does not do on every edit.
+    const step = this.plugin.store.undo.peek();
+    if (step) {
+      const undo = toolbar.createEl("button", { cls: "brewin-lan-icon-btn brewin-lan-find brewin-lan-undo" });
+      setIcon(undo, "undo-2");
+      undo.setAttr("aria-label", `Undo ${stepLabel(step)}`);
+      undo.addEventListener("click", () => void this.undo());
+    }
+
+    const find = toolbar.createEl("button", { cls: "brewin-lan-icon-btn brewin-lan-find" });
+    setIcon(find, "search");
+    find.setAttr("aria-label", "Search the network");
+    find.addEventListener("click", () => this.openSearch());
+
     const add = toolbar.createEl("button", { cls: "brewin-lan-icon-btn brewin-lan-add" });
     setIcon(add, "plus");
     add.setAttr("aria-label", "Add a device or a VLAN");
@@ -151,6 +223,12 @@ export class LanView extends ItemView {
           .setTitle("New VLAN or subnet")
           .setIcon("network")
           .onClick(() => new SegmentModal(this.app, this.plugin.store, () => this.render()).open())
+      );
+      if (s.importOn) menu.addItem((i) =>
+        i
+          .setTitle("Import from a scan or lease list")
+          .setIcon("clipboard-paste")
+          .onClick(() => new ImportModal(this.app, this.plugin.store, ctx.net, this.plugin.settings.deviceTypes, () => this.render(), (p) => ctx.open(p)).open())
       );
       menu.showAtMouseEvent(ev);
     });
@@ -170,6 +248,9 @@ export class LanView extends ItemView {
         break;
       case "addresses":
         renderAddresses(body, ctx, this.addresses);
+        break;
+      case "rules":
+        renderRules(body, ctx);
         break;
       case "power":
         renderPower(body, ctx);

@@ -19,6 +19,8 @@ export interface Placement {
 
 export interface Network {
   devices: Device[];
+  /** Patch panels: passive, so not on the diagram or in the address checks, but cables run through them. */
+  panels: Device[];
   segments: Segment[];
   placements: Placement[];
   /** Stable colour slot per segment, in the order segments are given. */
@@ -48,7 +50,11 @@ export function segmentFor(iface: Iface, segments: Segment[]): Segment | null {
   return matches.sort((a, b) => (b.cidr?.prefix ?? 0) - (a.cidr?.prefix ?? 0))[0];
 }
 
-export function buildNetwork(devices: Device[], segments: Segment[]): Network {
+export const PATCH_PANEL = "patch-panel";
+
+export function buildNetwork(all: Device[], segments: Segment[]): Network {
+  const panels = all.filter((d) => d.type === PATCH_PANEL);
+  const devices = all.filter((d) => d.type !== PATCH_PANEL);
   const placements: Placement[] = [];
   for (const device of devices) {
     for (const iface of device.ifaces) {
@@ -59,10 +65,11 @@ export function buildNetwork(devices: Device[], segments: Segment[]): Network {
   segments.forEach((s, i) => segmentIndex.set(segmentKey(s), i));
   return {
     devices,
+    panels,
     segments,
     placements,
     segmentIndex,
-    byPath: new Map(devices.map((d) => [d.path, d])),
+    byPath: new Map([...devices, ...panels].map((d) => [d.path, d])),
   };
 }
 

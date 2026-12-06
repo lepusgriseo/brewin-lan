@@ -9,6 +9,7 @@
 import { compareIps } from "./ip";
 import { linkPorts, Network } from "./network";
 import { Device, Iface } from "./types";
+import { cableRuns, cableSchedule } from "./runs";
 
 export interface ExportOptions {
   /** The local domain names are qualified with, e.g. `home.arpa`. */
@@ -170,7 +171,7 @@ export function csvExport(net: Network, opts: ExportOptions): ExportResult {
   return { text: lines.join("\n") + "\n", count: all.length, skipped };
 }
 
-export type ExportFormat = "dnsmasq-dhcp" | "dnsmasq-dns" | "hosts" | "markdown" | "csv";
+export type ExportFormat = "dnsmasq-dhcp" | "dnsmasq-dns" | "hosts" | "markdown" | "csv" | "cables";
 
 export const EXPORT_LABELS: Record<ExportFormat, string> = {
   "dnsmasq-dhcp": "dnsmasq — DHCP reservations",
@@ -178,6 +179,7 @@ export const EXPORT_LABELS: Record<ExportFormat, string> = {
   hosts: "/etc/hosts",
   markdown: "Markdown table",
   csv: "CSV",
+  cables: "Cable schedule (port to port)",
 };
 
 export function runExport(format: ExportFormat, net: Network, opts: ExportOptions): ExportResult {
@@ -192,5 +194,7 @@ export function runExport(format: ExportFormat, net: Network, opts: ExportOption
       return markdownTable(net, opts);
     case "csv":
       return csvExport(net, opts);
+    case "cables":
+      return { text: cableSchedule(net) + "\n", count: cableRuns(net).length, skipped: [] };
   }
 }

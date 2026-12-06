@@ -5,7 +5,8 @@ import { LanStore } from "./lanStore";
 import { LAN_VIEW_TYPE, LanView } from "./lanView";
 import { DeviceModal } from "./deviceModal";
 import { SegmentModal } from "./segmentModal";
-import { findIssues, countBySeverity } from "./health";
+import { ImportModal } from "./importModal";
+import { findIssues, countBySeverity, shownIssues } from "./health";
 
 export default class BrewinLanPlugin extends Plugin {
   settings!: BrewinLanSettings;
@@ -31,10 +32,65 @@ export default class BrewinLanPlugin extends Plugin {
       callback: () => new SegmentModal(this.app, this.store, () => this.refreshViews()).open(),
     });
     this.addCommand({
+      id: "import",
+      name: "Import devices from a scan or lease list",
+      checkCallback: (checking) => {
+        if (!this.settings.importOn) return false;
+        if (!checking)
+          new ImportModal(this.app, this.store, this.store.network(), this.settings.deviceTypes, () => this.refreshViews(), (path) => {
+            const f = this.app.vault.getAbstractFileByPath(path);
+            if (f instanceof TFile) void this.app.workspace.getLeaf(false).openFile(f);
+          }).open();
+        return true;
+      },
+    });
+    for (const format of ["png", "svg"] as const) {
+      this.addCommand({
+        id: `save-diagram-${format}`,
+        name: `Save the diagram as ${format.toUpperCase()}`,
+        checkCallback: (checking) => {
+          if (!this.settings.exportsOn) return false;
+          if (checking) return true;
+          void (async () => {
+            await this.activate();
+            const view = this.app.workspace.getLeavesOfType(LAN_VIEW_TYPE)[0]?.view;
+            if (view instanceof LanView) {
+              const path = await view.saveImage(format);
+              if (path) await this.app.workspace.openLinkText(path, "", true);
+            }
+          })();
+          return true;
+        },
+      });
+    }
+    this.addCommand({
+      id: "undo",
+      name: "Undo the last edit made from the LAN views",
+      callback: () => {
+        void this.store.undoLast().then((msg) => {
+          new Notice(msg);
+          this.refreshViews();
+        });
+      },
+    });
+    this.addCommand({
+      id: "search",
+      name: "Search the network",
+      callback: () => {
+        void (async () => {
+          await this.activate();
+          const view = this.app.workspace.getLeavesOfType(LAN_VIEW_TYPE)[0]?.view;
+          if (view instanceof LanView) view.openSearch();
+        })();
+      },
+    });
+    this.addCommand({
       id: "check",
       name: "Check the network",
-      callback: () => {
-        const issues = findIssues(this.store.network(), { types: this.settings.deviceTypes, includeRetired: this.settings.includeRetired });
+      checkCallback: (checking) => {
+        if (!this.settings.healthOn) return false;
+        if (checking) return true;
+        const issues = shownIssues(findIssues(this.store.network(), { types: this.settings.deviceTypes, includeRetired: this.settings.includeRetired }), this.settings);
         const { error, warn, info } = countBySeverity(issues);
         new Notice(
           error + warn === 0
@@ -42,6 +98,7 @@ export default class BrewinLanPlugin extends Plugin {
             : `LAN: ${error} contradiction${error === 1 ? "" : "s"}, ${warn} disagreement${warn === 1 ? "" : "s"}, ${info} gap${info === 1 ? "" : "s"}.`
         );
         void this.activate();
+        return true;
       },
     });
     this.addCommand({

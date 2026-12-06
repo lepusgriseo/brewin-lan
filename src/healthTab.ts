@@ -1,3 +1,4 @@
+import { applyFix } from "./applyFix";
 import { countBySeverity } from "./health";
 import { ViewContext } from "./viewContext";
 import { Issue } from "./types";
@@ -42,11 +43,20 @@ export function renderHealth(root: HTMLElement, ctx: ViewContext): void {
       row.setAttr("title", issue.code);
       row.createDiv({ cls: "brewin-lan-issue-text", text: issue.message });
       const actions = row.createDiv({ cls: "brewin-lan-issue-actions" });
+      // One obvious change settles it: offered first, as the change itself rather than "Fix".
+      if (issue.fix) {
+        const fix = issue.fix;
+        const b = actions.createEl("button", { cls: "brewin-lan-chip is-cta brewin-lan-fix", text: fix.label });
+        b.addEventListener("click", () => {
+          b.disabled = true;
+          void applyFix(ctx, fix);
+        });
+      }
       // Most gaps are a field to fill in on a device, so the editor is one tap away — not the note,
       // where the field has to be found and typed in YAML.
       const device = issue.path ? ctx.net.byPath.get(issue.path) : undefined;
       if (device) {
-        const edit = actions.createEl("button", { cls: "brewin-lan-chip is-cta", text: "Edit" });
+        const edit = actions.createEl("button", { cls: "brewin-lan-chip" + (issue.fix ? "" : " is-cta"), text: "Edit" });
         edit.addEventListener("click", () => ctx.edit(device));
       }
       if (issue.path) {

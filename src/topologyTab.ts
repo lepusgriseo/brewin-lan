@@ -1,6 +1,10 @@
-import { setIcon } from "obsidian";
+import { neighbourhood, subNetwork } from "./neighbourhood";
+import { saveDiagram } from "./topoExport";
+import { recentChanges } from "./changelog";
+import { cableRuns, runText } from "./runs";
+import { Menu, setIcon } from "obsidian";
 import { findType, typeIcon, typeLabel } from "./deviceTypes";
-import { segmentKey, segmentLabel } from "./network";
+import { Network, segmentKey, segmentLabel } from "./network";
 import { PortModal } from "./portModal";
 import { describeTally, formatSpeed, formatSpeeds, linkVerdict, portNumbers, portTallies, resolvePort } from "./ports";
 import { buildTopology, INTERNET_ID, LayoutMode, TopoNode, Topology } from "./topology";
@@ -20,10 +24,18 @@ export interface TopoState {
   highlight: string | null;
   /** Set once the first fit has happened, so a later refresh doesn't yank the view back. */
   fitted: boolean;
+  /** A device path: draw only its neighbourhood (its uplinks to the top, and what plugs into it). */
+  around: string | null;
+}
+
+/** The part of the network the diagram draws: all of it, or one device's neighbourhood. */
+export function drawnNetwork(net: Network, state: TopoState): Network {
+  if (state.around && !net.byPath.has(state.around)) state.around = null;
+  return state.around ? subNetwork(net, neighbourhood(net, state.around)) : net;
 }
 
 export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoState, onToggleMode: () => void): void {
-  const topo = buildTopology(ctx.net, {
+  const topo = buildTopology(drawnNetwork(ctx.net, state), {
     mode: state.mode,
     nodeSpacing: ctx.settings.nodeSpacing,
     levelSpacing: ctx.settings.levelSpacing,
@@ -36,6 +48,20 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
   const stage = wrap.createDiv({ cls: "brewin-lan-stage" });
   stage.tabIndex = 0;
   const world = stage.createDiv({ cls: "brewin-lan-world" });
+
+  if (state.around) {
+    const who = ctx.net.byPath.get(state.around);
+    const banner = stage.createDiv({ cls: "brewin-lan-around" });
+    banner.createSpan({ text: `Around ${who?.title ?? "one device"} · ${topo.nodes.length} shown` });
+    const all = banner.createEl("button", { cls: "brewin-lan-chip", text: "Show everything" });
+    all.addEventListener("pointerdown", (e) => e.stopPropagation());
+    all.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.around = null;
+      state.fitted = false;
+      ctx.refresh();
+    });
+  }
 
   if (topo.nodes.length === 0) {
     stage.createDiv({
@@ -168,12 +194,27 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
   });
 
   const { fit } = bindPanZoom(stage, world, state, topo, () => updateZoomReadout(stage, state));
-  renderZoomControls(stage, world, state, fit, onToggleMode);
+  renderZoomControls(stage, world, state, fit, onToggleMode, !ctx.settings.exportsOn ? null : (e) => {
+    const menu = new Menu();
+    for (const format of ["png", "svg"] as const) {
+      menu.addItem((i) =>
+        i
+          .setTitle(format === "png" ? "Save as PNG (for notes and reviews)" : "Save as SVG (sharp at any size)")
+          .setIcon(format === "png" ? "image" : "file-code")
+          .onClick(() => {
+            void saveDiagram(wrap, ctx, topo, state.mode, format).then((path) => {
+              if (path) ctx.open(path);
+            });
+          })
+      );
+    }
+    menu.showAtMouseEvent(e);
+  });
   renderLegend(wrap, ctx, state);
 
   const selected = state.selected === null ? null : ctx.net.byPath.get(state.selected) ?? null;
   if (selected) {
-    renderProfile(wrap, ctx, selected);
+    renderProfile(wrap, ctx, selected, state);
     // The panel takes the lower part of the stage; a device near the bottom would be under it.
     const node = topo.nodes.find((n) => n.id === state.selected);
     if (node) window.requestAnimationFrame(() => keepInView(stage, world, state, node));
@@ -404,13 +445,20 @@ function bindPanZoom(stage: HTMLElement, world: HTMLElement, state: TopoState, t
  * trackpad's pinch is not always delivered as a wheel event, and "fit" is otherwise a double-tap
  * nobody would guess. They sit over the stage, thumb-sized on mobile.
  */
-function renderZoomControls(stage: HTMLElement, world: HTMLElement, state: TopoState, fit: () => void, onToggleMode: () => void): void {
+function renderZoomControls(
+  stage: HTMLElement,
+  world: HTMLElement,
+  state: TopoState,
+  fit: () => void,
+  onToggleMode: () => void,
+  onExport: ((e: MouseEvent) => void) | null
+): void {
   const box = stage.createDiv({ cls: "brewin-lan-zoom" });
   const level = () => `${Math.round(state.zoom * 100)}%`;
   let readout: HTMLElement | null = null;
   const update = (): void => readout?.setText(level());
 
-  const button = (label: string, icon: string, onClick: () => void): void => {
+  const button = (label: string, icon: string, onClick: (e: MouseEvent) => void): void => {
     const el = box.createEl("button", { cls: "brewin-lan-zoom-btn" });
     setIcon(el, icon);
     el.setAttr("aria-label", label);
@@ -419,7 +467,7 @@ function renderZoomControls(stage: HTMLElement, world: HTMLElement, state: TopoS
     el.addEventListener("pointerdown", (e) => e.stopPropagation());
     el.addEventListener("click", (e) => {
       e.stopPropagation();
-      onClick();
+      onClick(e);
       update();
     });
   };
@@ -439,6 +487,7 @@ function renderZoomControls(stage: HTMLElement, world: HTMLElement, state: TopoS
   // The layout lives with the other ways of looking at the diagram, not in the toolbar.
   box.createDiv({ cls: "brewin-lan-zoom-sep" });
   button(state.mode === "tree" ? "Show as VLAN bands" : "Show as a tree", state.mode === "tree" ? "rows-3" : "git-fork", onToggleMode);
+  if (onExport) button("Save the diagram as an image", "image-down", onExport);
 }
 
 function renderLegend(wrap: HTMLElement, ctx: ViewContext, state: TopoState): void {
@@ -463,7 +512,7 @@ function renderLegend(wrap: HTMLElement, ctx: ViewContext, state: TopoState): vo
 }
 
 /** The device profile: everything the notes know, in one panel, with the fixes one click away. */
-function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device): void {
+function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device, state: TopoState): void {
   const panel = wrap.createDiv({ cls: "brewin-lan-profile" });
   const head = panel.createDiv({ cls: "brewin-lan-profile-head" });
   const icon = head.createDiv({ cls: "brewin-lan-profile-icon" });
@@ -488,6 +537,14 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device): voi
   setIcon(edit, "pencil");
   edit.setAttr("aria-label", `Edit ${device.title}`);
   edit.addEventListener("click", () => ctx.edit(device));
+  const around = tools.createEl("button", { cls: "brewin-lan-icon-btn" + (state.around === device.path ? " is-on" : "") });
+  setIcon(around, "focus");
+  around.setAttr("aria-label", state.around === device.path ? "Show the whole network" : `Show only what's around ${device.title}`);
+  around.addEventListener("click", () => {
+    state.around = state.around === device.path ? null : device.path;
+    state.fitted = false;
+    ctx.refresh();
+  });
   const open = tools.createEl("button", { cls: "brewin-lan-icon-btn" });
   setIcon(open, "file-text");
   open.setAttr("aria-label", `Open ${device.title}'s note`);
@@ -538,6 +595,13 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device): voi
   } else {
     uplinkRow.createSpan({ cls: "brewin-lan-muted", text: device.uplink ? `${device.uplink} — no such device` : "none" });
   }
+  // The cable, end to end, when anything about it is written down.
+  const run = device.cable || device.patch ? cableRuns(ctx.net).find((r) => r.device.path === device.path) : undefined;
+  if (run) {
+    const cableRow = links.createDiv({ cls: "brewin-lan-kv" });
+    cableRow.createSpan({ cls: "brewin-lan-k", text: "Cable" });
+    cableRow.createSpan({ cls: "brewin-lan-mono", text: runText(run) });
+  }
 
   if (findType(device.type, ctx.settings.deviceTypes).hosts) renderPortMap(panel, ctx, device);
 
@@ -550,6 +614,21 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device): voi
     const row = links.createDiv({ cls: "brewin-lan-kv" });
     row.createSpan({ cls: "brewin-lan-k", text: "Purpose" });
     row.createSpan({ text: device.notes });
+  }
+
+  // What changed and when: the last few, newest first; the rest are in the note.
+  if (device.changes.length) {
+    const box = panel.createDiv({ cls: "brewin-lan-profile-changes" });
+    box.createDiv({ cls: "brewin-lan-k", text: "Changes" });
+    for (const c of recentChanges(device.changes, 5)) {
+      const row = box.createDiv({ cls: "brewin-lan-change" });
+      row.createSpan({ cls: "brewin-lan-change-date", text: c.date ?? "—" });
+      row.createSpan({ text: c.text });
+    }
+    if (device.changes.length > 5) {
+      const more = box.createDiv({ cls: "brewin-lan-link brewin-lan-change-more", text: `${device.changes.length - 5} earlier in the note` });
+      more.addEventListener("click", () => ctx.open(device.path));
+    }
   }
 
   const problems = ctx.issuesFor(device.path);

@@ -77,10 +77,11 @@ async function save(ctx: ViewContext, state: ExportState, text: string): Promise
   const folder = ctx.settings.devicesFolder.split("/").slice(0, -1).join("/") || ctx.settings.devicesFolder;
   const name = EXPORT_LABELS[state.format].replace(/[^A-Za-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   const path = `${folder}/Export — ${name}.md`;
-  const fence = state.format === "markdown" ? "" : state.format === "csv" ? "csv" : "ini";
+  const table = state.format === "markdown" || state.format === "cables";
+  const fence = table ? "" : state.format === "csv" ? "csv" : "ini";
   const generated = new Date().toISOString().slice(0, 16).replace("T", " ");
   const wrapped =
-    state.format === "markdown"
+    table
       ? text
       : ["```" + fence, text.trimEnd(), "```"].join("\n");
   const content = [
