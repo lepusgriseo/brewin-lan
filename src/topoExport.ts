@@ -6,14 +6,15 @@ import { ViewContext } from "./viewContext";
 
 /** A CSS colour (maybe a var()) as the browser resolves it here, so the file needs no theme. */
 function resolver(host: HTMLElement): (css: string) => string {
-  const probe = host.createDiv({ cls: "brewin-lan-colour-probe" });
   const cache = new Map<string, string>();
   return (css: string) => {
     const hit = cache.get(css);
     if (hit) return hit;
-    probe.style.color = "";
-    probe.style.color = css;
+    // A fresh probe per colour, so an unreadable one can't inherit the last colour's value.
+    const probe = host.createDiv({ cls: "brewin-lan-colour-probe" });
+    probe.setCssStyles({ color: css });
     const out = getComputedStyle(probe).color || css;
+    probe.remove();
     cache.set(css, out);
     return out;
   };
@@ -41,7 +42,6 @@ export function diagramSvg(host: HTMLElement, ctx: ViewContext, topo: Topology, 
     title: `${ctx.settings.hubNote} · ${mode === "vlan" ? "by VLAN" : "tree"} · ${new Date().toISOString().slice(0, 10)}`,
     nodeSpacing: ctx.settings.nodeSpacing,
   });
-  host.querySelector(".brewin-lan-colour-probe")?.remove();
   return svg;
 }
 
@@ -55,7 +55,7 @@ async function toPng(svg: string): Promise<ArrayBuffer> {
     img.onerror = () => fail(new Error("The diagram couldn't be drawn as an image."));
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   });
-  const canvas = activeDocument.createElement("canvas");
+  const canvas = createEl("canvas");
   canvas.width = Math.ceil(w * 2);
   canvas.height = Math.ceil(h * 2);
   const g = canvas.getContext("2d");
