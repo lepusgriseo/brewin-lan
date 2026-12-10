@@ -10,7 +10,7 @@ import { ImportModal } from "./importModal";
 import { drawnNetwork, renderTopology, TopoState } from "./topologyTab";
 import { renderDevices, DeviceFilters, DEFAULT_FILTERS } from "./devicesTab";
 import { renderAddresses, AddressState } from "./addressesTab";
-import { renderHealth } from "./healthTab";
+import { DEFAULT_HEALTH, HealthState, renderHealth } from "./healthTab";
 import { renderRules } from "./rulesTab";
 import { renderPower } from "./powerTab";
 import { renderExport, ExportState } from "./exportTab";
@@ -45,6 +45,7 @@ export class LanView extends ItemView {
   private topo: TopoState;
   private filters: DeviceFilters = { ...DEFAULT_FILTERS };
   private addresses: AddressState = { segment: null };
+  private health: HealthState = { ...DEFAULT_HEALTH };
   private exportState: ExportState;
   private calc: CalcState = { ...EMPTY_CALC };
   /** The health check for the network last read — rerun only when the network is. */
@@ -376,7 +377,7 @@ export class LanView extends ItemView {
         renderPower(body, ctx);
         break;
       case "health":
-        renderHealth(body, ctx);
+        renderHealth(body, ctx, this.health, () => this.render());
         break;
       case "export":
         renderExport(body, ctx, this.exportState);

@@ -1,4 +1,6 @@
 import { stepLabel, undoAction, UndoStack } from "./undo";
+import { describeRouting, Routing, routingToFrontmatter } from "./routing";
+import { describeEntry, FhrpEntry, fhrpToFrontmatter } from "./fhrp";
 import { addressOf, changeLine, changeText, runOf, uplinkOf, uplinkText } from "./changelog";
 import { App, CachedMetadata, normalizePath, TFile, TFolder } from "obsidian";
 import { BrewinLanSettings } from "./settings";
@@ -6,7 +8,8 @@ import { deviceFromNote, hasTag, hostnameFrom, linkPath, linkText, NoteInput, pi
 import { buildNetwork, CrossLink, Network, Site } from "./network";
 import { crossIssues, findSites, inSiteFolder, linkSites, networksRoot, siteOf, SiteNet } from "./sites";
 import { segmentFromNote } from "./parse";
-import { applyPortConfig, applyPortHardware, portConfigToFrontmatter, portGroupsToFrontmatter, PortHardware, PortSetup } from "./ports";
+import { applyPortConfig, applyPortHardware, portChannelsToFrontmatter, portConfigToFrontmatter, portGroupsToFrontmatter, PortHardware, PortSetup } from "./ports";
+import { applyMembership, Membership, Stp } from "./switching";
 import { Device, DeviceStatus, Issue, Segment } from "./types";
 
 /** What the "new device" dialog collects. Everything but the name is optional. */
@@ -445,6 +448,54 @@ export class LanStore {
       if (out.length) fm[key] = out;
       else delete fm[key];
     });
+  }
+
+  /** Puts ports into a port channel (or takes them out of every one). */
+  async setChannelMembership(device: Device, ports: number[], membership: Membership): Promise<void> {
+    const channels = applyMembership(device.portChannels, ports, membership);
+    await this.edit(device.path, (fm) => {
+      const key = this.keyFor(fm, "port_channels", ["port_channels", "portChannels", "port channels", "lags", "etherchannels", "bonds"]);
+      const out = portChannelsToFrontmatter(channels);
+      if (out.length) fm[key] = out;
+      else delete fm[key];
+    });
+  }
+
+  /** Static routes and routing protocols. A protocol set to null is removed from the note. */
+  async setRouting(device: Device, routing: Routing): Promise<void> {
+    const out = routingToFrontmatter(routing);
+    await this.edit(device.path, (fm) => {
+      const put = (key: string, value: unknown) => {
+        if (value === null) delete fm[key];
+        else fm[key] = value;
+      };
+      put(this.keyFor(fm, "routes", ["routes", "static_routes", "static routes", "ip_routes", "ip routes"]), out.routes);
+      put(this.keyFor(fm, "ospf", ["ospf", "OSPF"]), out.ospf);
+      put(this.keyFor(fm, "eigrp", ["eigrp", "EIGRP"]), out.eigrp);
+      put(this.keyFor(fm, "bgp", ["bgp", "BGP"]), out.bgp);
+    }, `routing ${describeRouting(routing) || "cleared"}`);
+  }
+
+  /** HSRP/VRRP/GLBP groups this device is in. */
+  async setFhrp(device: Device, entries: FhrpEntry[]): Promise<void> {
+    await this.edit(device.path, (fm) => {
+      const key = this.keyFor(fm, "fhrp", ["fhrp", "first_hop_redundancy", "gateway_redundancy", "hsrp", "vrrp", "glbp", "standby"]);
+      const out = fhrpToFrontmatter(entries);
+      if (out.length) fm[key] = out;
+      else delete fm[key];
+    }, entries.length ? `gateway redundancy ${entries.map(describeEntry).join(", ")}` : "gateway redundancy cleared");
+  }
+
+  /** Spanning tree: the mode and bridge priority. Null clears. */
+  async setStp(device: Device, stp: Stp): Promise<void> {
+    await this.edit(device.path, (fm) => {
+      const modeKey = this.keyFor(fm, "stp_mode", ["stp_mode", "stp mode", "spanning_tree", "spanning tree", "stp"]);
+      const prioKey = this.keyFor(fm, "stp_priority", ["stp_priority", "stp priority", "bridge_priority", "bridge priority"]);
+      if (stp.mode) fm[modeKey] = stp.mode;
+      else delete fm[modeKey];
+      if (stp.priority !== null) fm[prioKey] = stp.priority;
+      else delete fm[prioKey];
+    }, stp.priority !== null || stp.mode ? `spanning tree ${[stp.mode, stp.priority !== null ? `priority ${stp.priority}` : null].filter(Boolean).join(", ")}` : null);
   }
 
   /** Datasheet figures. Null clears, so a wrong number can be removed rather than zeroed. */

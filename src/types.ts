@@ -6,6 +6,9 @@
 
 /** How an address was come by, which decides whether it belongs in a DHCP pool or outside one. */
 import type { ChangeEntry } from "./changelog";
+import type { PortChannel, Stp } from "./switching";
+import type { Routing } from "./routing";
+import type { FhrpEntry } from "./fhrp";
 
 export type Assignment = "static" | "dhcp" | "reserved" | "unknown";
 
@@ -39,6 +42,8 @@ export interface PortGroup {
   connector: string | null;
   /** Capable speeds in Mbit/s, ascending. */
   speeds: number[];
+  /** The 802.3 physical layer it runs (`10GBASE-SR`, `1000BASE-T`), when said. */
+  standard: string | null;
   poe: boolean | null;
   label: string | null;
 }
@@ -61,6 +66,12 @@ export interface PortConfig {
   medium: "copper" | "fibre" | null;
   connector: string | null;
   speeds: number[];
+  standard: string | null;
+  /** Protocols and guards on this port, by id (`portfast`, `bpdu-guard`, `lldp`…). */
+  features: string[];
+  voiceVlan: number | null;
+  /** Administratively down. */
+  shutdown: boolean;
 }
 
 /**
@@ -136,6 +147,13 @@ export interface Device {
   power: DevicePower;
   portGroups: PortGroup[];
   portConfig: PortConfig[];
+  /** Bundles of its ports (`port_channels:`). */
+  portChannels: PortChannel[];
+  stp: Stp;
+  /** Static routes and routing protocols (`routes:`, `ospf:`, `eigrp:`, `bgp:`). */
+  routing: Routing;
+  /** HSRP/VRRP/GLBP groups this device is a member of (`fhrp:`). */
+  fhrp: FhrpEntry[];
   /** Link text of services running on it, for the profile panel. */
   services: string[];
   /** IPv6 addresses are recorded and displayed but deliberately not used for maths. */

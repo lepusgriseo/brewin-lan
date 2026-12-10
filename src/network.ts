@@ -155,9 +155,20 @@ export function resolveUplink(device: Device, devices: Device[]): Device | null 
 /** Every address in use on a segment, as integers — what "next free" has to avoid. */
 export function usedIn(net: Network, segment: Segment): number[] {
   const key = segmentKey(segment);
-  return net.placements
+  const held = net.placements
     .filter((p) => p.segment !== null && segmentKey(p.segment) === key && p.ipInt !== null && p.device.status !== "retired")
     .map((p) => p.ipInt as number);
+  return [...held, ...virtualIn(net, segment)];
+}
+
+/** HSRP/VRRP/GLBP virtual addresses inside a segment: nobody's own, but never free. */
+export function virtualIn(net: Network, segment: Segment): number[] {
+  if (!segment.cidr) return [];
+  const cidr = segment.cidr;
+  return net.devices
+    .filter((d) => d.status !== "retired")
+    .flatMap((d) => d.fhrp.map((e) => (e.vip ? ipToInt(e.vip) : null)))
+    .filter((ip): ip is number => ip !== null && inSubnet(ip, cidr));
 }
 
 export interface FreeAddressOptions {

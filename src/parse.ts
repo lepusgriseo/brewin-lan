@@ -10,7 +10,11 @@
 import { parseChanges } from "./changelog";
 import { DeviceType, normaliseTypeId } from "./deviceTypes";
 import { isIpv6, normaliseMac, parseAddress, parseCidr, parseRange } from "./ip";
+import { canonicalConnector, canonicalStandard } from "./ethernet";
 import { mediumFrom, parsePortList, parseSpeeds } from "./ports";
+import { PortChannel, Stp, featureId, modeFrom, protocolFrom, stpModeFrom } from "./switching";
+import { areaFrom, BgpConfig, BgpNeighbour, EigrpConfig, OspfConfig, OspfNetwork, Redist, REDISTRIBUTABLE, Routing, StaticRoute } from "./routing";
+import { FhrpEntry, fhrpProtocolFrom } from "./fhrp";
 import { Assignment, Device, DevicePower, DeviceStatus, Iface, IpRange, PortConfig, PortGroup, Segment } from "./types";
 
 type Fm = Record<string, unknown>;
@@ -180,17 +184,23 @@ function portConfigFrom(value: unknown): PortConfig[] {
     const port = asNumber(pick(fm, "port", "interface", "no"));
     if (port === null) continue;
     const mode = (asString(pick(fm, "mode", "type")) ?? "access").toLowerCase() === "trunk" ? "trunk" : "access";
-    const connector = asString(pick(fm, "connector", "socket", "form", "cage"));
+    const connector = canonicalConnector(asString(pick(fm, "connector", "socket", "form", "cage")));
+    const standard = canonicalStandard(asString(pick(fm, "standard", "phy", "pmd", "transceiver", "optic")));
     const speeds = parseSpeeds(pick(fm, "speeds", "speed", "rates"));
+    const shut = pick(fm, "shutdown", "shut", "disabled", "admin down");
     out.push({
       port,
       mode,
       vlan: asNumber(pick(fm, "vlan", "nativevlan", "accessvlan", "vid")),
       allowed: asList(pick(fm, "allowed", "allowedvlans", "tagged")).map((v) => asNumber(v)).filter((n): n is number => n !== null),
       label: asString(pick(fm, "label", "note", "description")),
-      medium: mediumFrom(pick(fm, "medium", "presentation", "physical"), connector, pick(fm, "speeds", "speed")),
+      medium: mediumFrom(pick(fm, "medium", "presentation", "physical"), connector, pick(fm, "speeds", "speed"), standard),
       connector,
       speeds,
+      standard,
+      features: asList(pick(fm, "features", "protocols", "guards")).map((v) => featureId(String(v))).filter(Boolean),
+      voiceVlan: asNumber(pick(fm, "voice vlan", "voicevlan", "voice")),
+      shutdown: shut !== undefined && /^(true|yes|1|shut|shutdown|down|disabled)$/i.test(String(shut).trim()),
     });
   }
   return out.sort((a, b) => a.port - b.port);
@@ -204,18 +214,195 @@ function portGroupsFrom(value: unknown): PortGroup[] {
     const fm = entry as Fm;
     const ports = parsePortList(pick(fm, "ports", "port", "range"));
     if (ports.length === 0) continue;
-    const connector = asString(pick(fm, "connector", "socket", "form", "cage"));
+    const connector = canonicalConnector(asString(pick(fm, "connector", "socket", "form", "cage")));
+    const standard = canonicalStandard(asString(pick(fm, "standard", "phy", "pmd", "transceiver", "optic")));
     const poe = pick(fm, "poe", "poweroverethernet");
     out.push({
       ports,
-      medium: mediumFrom(pick(fm, "medium", "presentation", "physical"), connector, pick(fm, "speeds", "speed")),
+      medium: mediumFrom(pick(fm, "medium", "presentation", "physical"), connector, pick(fm, "speeds", "speed"), standard),
       connector,
       speeds: parseSpeeds(pick(fm, "speeds", "speed", "rates")),
+      standard,
       poe: poe === undefined ? null : !/^(false|no|0|none)$/i.test(String(poe)),
       label: asString(pick(fm, "label", "note", "description")),
     });
   }
   return out;
+}
+
+/** `port_channels:` — one entry per bundle: its number, member ports, protocol and mode. */
+function portChannelsFrom(value: unknown): PortChannel[] {
+  const out: PortChannel[] = [];
+  for (const entry of asList(value)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const fm = entry as Fm;
+    const id = asNumber(pick(fm, "id", "channel", "po", "port channel", "group", "number", "name"));
+    const ports = parsePortList(pick(fm, "ports", "members", "interfaces"));
+    if (id === null || ports.length === 0) continue;
+    const mode = modeFrom(pick(fm, "mode"));
+    out.push({ id, ports, protocol: protocolFrom(pick(fm, "protocol", "type", "lag"), mode), mode, label: asString(pick(fm, "label", "note", "description")) });
+  }
+  return out.sort((a, b) => a.id - b.id);
+}
+
+/** `stp_mode: rapid-pvst`, `stp_priority: 4096` — or `spanning_tree:` as either. */
+function stpFrom(fm: Fm): Stp {
+  const raw = pick(fm, "stp mode", "stpmode", "spanning tree", "spanningtree", "stp");
+  const priority = asNumber(pick(fm, "stp priority", "stppriority", "bridge priority", "bridgepriority"));
+  return { mode: stpModeFrom(raw), priority: priority === null ? null : priority };
+}
+
+// ── Routing ──────────────────────────────────────────────────────────────────
+
+function asFm(value: unknown): Fm | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Fm) : null;
+}
+
+/** Yes/no as notes write it. */
+function asBool(value: unknown): boolean | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "boolean") return value;
+  const t = String(value).trim().toLowerCase();
+  if (/^(true|yes|y|1|on|enabled?)$/.test(t)) return true;
+  if (/^(false|no|n|0|off|disabled?)$/.test(t)) return false;
+  return null;
+}
+
+function redistFrom(value: unknown): Redist[] {
+  const items = asList(value).flatMap((v) => String(v).split(/[,\s]+/));
+  return [...new Set(items.map((v) => v.trim().toLowerCase()).filter((v): v is Redist => (REDISTRIBUTABLE as readonly string[]).includes(v)))];
+}
+
+/** `0.0.0.0/0 via 192.0.2.1`, IOS's `0.0.0.0 0.0.0.0 192.0.2.1 [distance]`, or a mapping. */
+export function staticRouteFrom(entry: unknown): StaticRoute | null {
+  const o = asFm(entry);
+  if (o) {
+    const to = asString(pick(o, "to", "prefix", "destination", "network", "dest"));
+    const via = asString(pick(o, "via", "next hop", "nexthop", "gateway", "gw"));
+    if (!to || !via) return null;
+    return { to, via, distance: asNumber(pick(o, "distance", "ad", "admin distance")), label: asString(pick(o, "label", "description", "name")) };
+  }
+  const text = asString(entry);
+  if (!text) return null;
+  const via = /^(.+?)\s+via\s+(\S+)(?:\s+(\d+))?/i.exec(text);
+  if (via) return { to: via[1].trim(), via: via[2], distance: via[3] ? Number(via[3]) : null, label: null };
+  const t = text.replace(/^ip route\s+/i, "").split(/\s+/);
+  if (t.length >= 3 && /^\d+\.\d+\.\d+\.\d+$/.test(t[1])) return { to: `${t[0]} ${t[1]}`, via: t[2], distance: t[3] && /^\d+$/.test(t[3]) ? Number(t[3]) : null, label: null };
+  if (t.length >= 2) return { to: t[0], via: t[1], distance: t[2] && /^\d+$/.test(t[2]) ? Number(t[2]) : null, label: null };
+  return null;
+}
+
+/** A network statement as written, with a `[[segment]]` link reduced to its name. */
+function statementText(text: string): string {
+  return text.trim().startsWith("[[") ? linkText(text) ?? text : text;
+}
+
+function ospfNetworkFrom(entry: unknown): OspfNetwork | null {
+  const o = asFm(entry);
+  if (o) {
+    const network = asString(pick(o, "network", "prefix", "segment", "vlan", "interface"));
+    if (!network) return null;
+    const type = (asString(pick(o, "type", "network type")) ?? "").toLowerCase();
+    return {
+      network: statementText(network),
+      area: areaFrom(pick(o, "area")),
+      passive: asBool(pick(o, "passive", "passive interface")) ?? false,
+      hello: asNumber(pick(o, "hello", "hello interval")),
+      dead: asNumber(pick(o, "dead", "dead interval")),
+      type: /point|p2p/.test(type) ? "point-to-point" : /broadcast/.test(type) ? "broadcast" : null,
+    };
+  }
+  const text = asString(entry);
+  if (!text) return null;
+  const m = /^(.*?)\s+area\s+(\S+)/i.exec(text);
+  return { network: (m ? m[1] : text).replace(/^network\s+/i, "").trim(), area: m ? areaFrom(m[2]) : null, passive: false, hello: null, dead: null, type: null };
+}
+
+function ospfFrom(value: unknown): OspfConfig | null {
+  if (value === undefined || value === null || value === false) return null;
+  const o = asFm(value) ?? {};
+  return {
+    process: asNumber(pick(o, "process", "process id", "pid")),
+    routerId: asString(pick(o, "router id", "routerid", "rid")),
+    networks: asList(pick(o, "networks", "network", "interfaces")).map(ospfNetworkFrom).filter((n): n is OspfNetwork => n !== null),
+    defaultOriginate: asBool(pick(o, "default originate", "default information originate", "default")) ?? false,
+    redistribute: redistFrom(pick(o, "redistribute")),
+  };
+}
+
+function eigrpFrom(value: unknown): EigrpConfig | null {
+  if (value === undefined || value === null || value === false) return null;
+  const o = asFm(value);
+  if (!o) return { as: asNumber(value), routerId: null, networks: [], redistribute: [] };
+  return {
+    as: asNumber(pick(o, "as", "asn", "autonomous system")),
+    routerId: asString(pick(o, "router id", "routerid", "rid")),
+    networks: asList(pick(o, "networks", "network")).map((e) => {
+      const n = asFm(e);
+      if (n) {
+        const network = asString(pick(n, "network", "prefix", "segment", "vlan"));
+        return network ? { network: statementText(network), passive: asBool(pick(n, "passive")) ?? false } : null;
+      }
+      const text = asString(e);
+      return text ? { network: text.replace(/^network\s+/i, ""), passive: false } : null;
+    }).filter((n): n is { network: string; passive: boolean } => n !== null),
+    redistribute: redistFrom(pick(o, "redistribute")),
+  };
+}
+
+function bgpNeighbourFrom(entry: unknown): BgpNeighbour | null {
+  const o = asFm(entry);
+  if (o) {
+    const ip = asString(pick(o, "ip", "address", "neighbour", "neighbor", "peer"));
+    if (!ip) return null;
+    return { ip, remoteAs: asNumber(pick(o, "remote as", "remoteas", "as", "asn")), description: asString(pick(o, "description", "label", "name")), multihop: asBool(pick(o, "multihop", "ebgp multihop")) ?? false };
+  }
+  const text = asString(entry);
+  if (!text) return null;
+  const m = /^(?:neighbou?r\s+)?(\S+)(?:\s+remote-?as\s+(\d+))?/i.exec(text);
+  return m ? { ip: m[1], remoteAs: m[2] ? Number(m[2]) : null, description: null, multihop: false } : null;
+}
+
+function bgpFrom(value: unknown): BgpConfig | null {
+  if (value === undefined || value === null || value === false) return null;
+  const o = asFm(value);
+  if (!o) return { as: asNumber(value), routerId: null, networks: [], neighbours: [], defaultOriginate: false, redistribute: [] };
+  return {
+    as: asNumber(pick(o, "as", "asn", "local as")),
+    routerId: asString(pick(o, "router id", "routerid", "rid")),
+    networks: asList(pick(o, "networks", "network")).map((v) => asString(v)).filter((v): v is string => v !== null),
+    neighbours: asList(pick(o, "neighbours", "neighbors", "peers", "neighbour", "neighbor")).map(bgpNeighbourFrom).filter((n): n is BgpNeighbour => n !== null),
+    defaultOriginate: asBool(pick(o, "default originate", "default")) ?? false,
+    redistribute: redistFrom(pick(o, "redistribute")),
+  };
+}
+
+function routingFrom(fm: Fm): Routing {
+  return {
+    routes: asList(pick(fm, "routes", "static routes", "ip routes", "route")).map(staticRouteFrom).filter((r): r is StaticRoute => r !== null),
+    ospf: ospfFrom(pick(fm, "ospf")),
+    eigrp: eigrpFrom(pick(fm, "eigrp")),
+    bgp: bgpFrom(pick(fm, "bgp")),
+  };
+}
+
+function fhrpFrom(value: unknown): FhrpEntry[] {
+  return asList(value)
+    .map((entry): FhrpEntry | null => {
+      const o = asFm(entry);
+      if (!o) return null;
+      const vip = asString(pick(o, "vip", "virtual ip", "virtual address", "address", "ip"));
+      return {
+        protocol: fhrpProtocolFrom(asString(pick(o, "protocol", "type", "kind"))),
+        group: asNumber(pick(o, "group", "id", "vrid")),
+        vip: vip ? parseAddress(vip)?.ip ?? vip : null,
+        priority: asNumber(pick(o, "priority", "prio")),
+        preempt: asBool(pick(o, "preempt")),
+        version: asNumber(pick(o, "version")),
+        label: asString(pick(o, "label", "description", "name")),
+      };
+    })
+    .filter((e): e is FhrpEntry => e !== null);
 }
 
 export interface NoteInput {
@@ -278,6 +465,10 @@ export function deviceFromNote(note: NoteInput, types: DeviceType[]): Device {
     power: powerFrom(fm),
     portGroups: portGroupsFrom(pick(fm, "port groups", "portgroups", "port hardware", "porttypes", "port types")),
     portConfig: portConfigFrom(pick(fm, "port config", "portconfig", "port map", "portmap")),
+    portChannels: portChannelsFrom(pick(fm, "port channels", "portchannels", "lags", "lag", "etherchannels", "bonds")),
+    stp: stpFrom(fm),
+    routing: routingFrom(fm),
+    fhrp: fhrpFrom(pick(fm, "fhrp", "first hop redundancy", "gateway redundancy", "hsrp", "vrrp", "glbp", "standby")),
     services: asList(pick(fm, "services", "service")).map((v) => linkText(v)).filter((s): s is string => s !== null),
     ipv6: asList(pick(fm, "ipv6", "ip6")).map((v) => asString(v)).filter((s): s is string => s !== null),
     notes: asString(pick(fm, "purpose", "notes", "description")),

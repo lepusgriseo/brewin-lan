@@ -3,7 +3,7 @@
 // nothing, so anything bigger than the cap reports itself truncated and the view lists instead.
 
 import { broadcastOf, hostRange, intToIp, ipToInt, usableHosts } from "./ip";
-import { devicesOn, inPool, isReserved, Network, Placement } from "./network";
+import { devicesOn, inPool, isReserved, Network, Placement, virtualIn } from "./network";
 import { Segment } from "./types";
 
 export type CellState = "network" | "broadcast" | "gateway" | "device" | "pool" | "reserved" | "free";
@@ -14,6 +14,8 @@ export interface AddressCell {
   state: CellState;
   /** Set when a device holds this address. */
   placement: Placement | null;
+  /** An HSRP/VRRP/GLBP virtual gateway address. */
+  virtual: boolean;
   /** Inside the DHCP pool, whoever holds it — worth showing under a device cell too. */
   inPool: boolean;
   reserved: boolean;
@@ -56,6 +58,7 @@ export function addressMap(net: Network, segment: Segment, opts: AddressMapOptio
     if (placement.ipInt !== null && !held.has(placement.ipInt)) held.set(placement.ipInt, placement);
   }
   const gateway = segment.gateway === null ? null : ipToInt(segment.gateway);
+  const virtual = new Set(virtualIn(net, segment));
   const { start, end } = hostRange(segment.cidr);
   const size = end - start + 1;
   stats.usable = usableHosts(segment.cidr.prefix);
@@ -68,22 +71,23 @@ export function addressMap(net: Network, segment: Segment, opts: AddressMapOptio
     const placement = held.get(ip) ?? null;
     const pooled = inPool(ip, segment);
     const reserved = isReserved(ip, segment);
-    if (placement) stats.used++;
+    const isVirtual = virtual.has(ip);
+    if (placement || isVirtual) stats.used++;
     if (pooled) stats.pool++;
     if (reserved) stats.reserved++;
-    if (!placement && !pooled && !reserved) stats.freeStatic++;
+    if (!placement && !isVirtual && !pooled && !reserved) stats.freeStatic++;
     if (truncated) continue;
 
-    const state: CellState = placement ? (ip === gateway ? "gateway" : "device") : ip === gateway ? "gateway" : reserved ? "reserved" : pooled ? "pool" : "free";
-    cells.push({ ip: intToIp(ip), ipInt: ip, state, placement, inPool: pooled, reserved });
+    const state: CellState = placement ? (ip === gateway ? "gateway" : "device") : ip === gateway || isVirtual ? "gateway" : reserved ? "reserved" : pooled ? "pool" : "free";
+    cells.push({ ip: intToIp(ip), ipInt: ip, state, placement, virtual: isVirtual, inPool: pooled, reserved });
   }
 
   // The network and broadcast addresses are drawn for context on anything wider than a /31, where
   // they exist and can never be handed out.
   if (!truncated && segment.cidr.prefix <= 30) {
-    cells.unshift({ ip: intToIp(segment.cidr.network), ipInt: segment.cidr.network, state: "network", placement: null, inPool: false, reserved: false });
+    cells.unshift({ ip: intToIp(segment.cidr.network), ipInt: segment.cidr.network, state: "network", placement: null, virtual: false, inPool: false, reserved: false });
     const bcast = broadcastOf(segment.cidr);
-    cells.push({ ip: intToIp(bcast), ipInt: bcast, state: "broadcast", placement: null, inPool: false, reserved: false });
+    cells.push({ ip: intToIp(bcast), ipInt: bcast, state: "broadcast", placement: null, virtual: false, inPool: false, reserved: false });
   }
 
   stats.utilisation = stats.usable > 0 ? stats.used / stats.usable : 0;

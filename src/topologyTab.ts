@@ -3,10 +3,17 @@ import { saveDiagram } from "./topoExport";
 import { recentChanges } from "./changelog";
 import { cableRuns, runText } from "./runs";
 import { Menu, setIcon } from "obsidian";
-import { findType, typeIcon, typeLabel } from "./deviceTypes";
+import { findType, isManageable, typeIcon, typeLabel } from "./deviceTypes";
 import { Network, segmentKey, segmentLabel } from "./network";
 import { PortModal } from "./portModal";
-import { describeTally, formatSpeed, formatSpeeds, linkVerdict, portNumbers, portTallies, resolvePort } from "./ports";
+import { describeTally, formatPortList, formatSpeed, formatSpeeds, linkVerdict, portNumbers, portTallies, resolvePort } from "./ports";
+import { StpModal } from "./stpModal";
+import { RoutingModal } from "./routingModal";
+import { FhrpModal } from "./fhrpModal";
+import { describeEntry, fhrpGroups, roleLabel, roleOf } from "./fhrp";
+import { analyse, describeRouting, hasRouting, ROUTING_TYPES } from "./routing";
+import { neighbourLines, routeLines } from "./routingHealth";
+import { channelOf, describeChannel, featureLabel, STP_LABEL } from "./switching";
 import { buildTopology, INTERNET_ID, LayoutMode, TopoNode, Topology } from "./topology";
 import { ViewContext } from "./viewContext";
 import { beginPinch, fitView, midpoint, pinchMove, PinchStart, pointerDistance, Viewport, zoomStep, zoomTo, inflate } from "./viewport";
@@ -115,23 +122,32 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
     svg.appendChild(line);
 
     if (edge.port !== null || edge.toPort !== null) {
+      // A bundle shows its members: both ends name a port channel the link lands in.
+      const farCh = a.device ? channelOf(a.device.portChannels, edge.port) : null;
+      const nearCh = b.device ? channelOf(b.device.portChannels, edge.toPort) : null;
+      const farText = farCh ? formatPortList(farCh.ports) : edge.port !== null ? String(edge.port) : null;
+      const nearText = nearCh ? formatPortList(nearCh.ports) : edge.toPort !== null ? String(edge.toPort) : null;
       // Both ends when both are known — `24⇄1` reads "their port 24, our port 1".
-      const label = edge.port !== null && edge.toPort !== null ? `${edge.port}⇄${edge.toPort}` : String(edge.port ?? edge.toPort);
+      const label = farText !== null && nearText !== null ? `${farText}⇄${nearText}` : String(farText ?? nearText);
       const tag = world.createDiv({ cls: "brewin-lan-port-tag", text: label });
       // Two-thirds of the way along, so a switch with eight children doesn't stack its labels.
       tag.style.left = `${a.x + (b.x - a.x) * 0.72}px`;
       tag.style.top = `${a.y + (b.y - a.y) * 0.72}px`;
       if (edge.trunk) tag.addClass("is-trunk");
+      if (farCh || nearCh) tag.addClass("is-bundle");
       const ends = [
-        edge.port !== null ? `port ${edge.port} on ${a.title}` : null,
-        edge.toPort !== null ? `port ${edge.toPort} on ${b.title}` : null,
+        farCh ? `Po${farCh.id} (ports ${farText}) on ${a.title}` : edge.port !== null ? `port ${edge.port} on ${a.title}` : null,
+        nearCh ? `Po${nearCh.id} (ports ${nearText}) on ${b.title}` : edge.toPort !== null ? `port ${edge.toPort} on ${b.title}` : null,
       ].filter(Boolean);
       // The speed a link will actually run at is the fastest both ends support, which is not the
       // number on either datasheet.
       let speed: string | null = null;
       if (a.device && b.device && edge.port !== null && edge.toPort !== null) {
         const verdict = linkVerdict(resolvePort(b.device, edge.toPort), resolvePort(a.device, edge.port));
-        if (verdict.ok && verdict.speed !== null) speed = `runs at ${formatSpeed(verdict.speed)}`;
+        const members = farCh && nearCh ? Math.min(farCh.ports.length, nearCh.ports.length) : 1;
+        if (verdict.ok && verdict.speed !== null) {
+          speed = members > 1 ? `bundled, ${members} × ${formatSpeed(verdict.speed)} = ${formatSpeed(verdict.speed * members)}` : `runs at ${formatSpeed(verdict.speed)}`;
+        }
         else if (!verdict.ok) speed = verdict.reason === "medium" ? "incompatible: optical to electrical" : "incompatible: no shared speed";
       }
       tag.setAttr("aria-label", `${ends.join(" ⇄ ")}${edge.trunk ? " (trunk)" : ""}${speed ? `, ${speed}` : ""}`);
@@ -628,6 +644,7 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device, stat
     cableRow.createSpan({ cls: "brewin-lan-mono", text: runText(run) });
   }
 
+  renderLayer3(panel, ctx, device);
   if (findType(device.type, ctx.settings.deviceTypes).hosts) renderPortMap(panel, ctx, device);
 
   if (device.services.length) {
@@ -667,6 +684,51 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device, stat
   }
 }
 
+/** Which devices' routing tables are unfolded, so a vault change doesn't fold them again. */
+const openTables = new Set<string>();
+
+/** Routing and gateway redundancy: a chip each to edit, then the table they add up to. */
+function renderLayer3(panel: HTMLElement, ctx: ViewContext, device: Device): void {
+  if (!ROUTING_TYPES.includes(device.type) && !hasRouting(device.routing) && device.fhrp.length === 0) return;
+  const box = panel.createDiv({ cls: "brewin-lan-l3" });
+  const chips = box.createDiv({ cls: "brewin-lan-l2" });
+  const desc = describeRouting(device.routing);
+  const rc = chips.createEl("button", { cls: "brewin-lan-chip", text: desc ? `Routing: ${desc}` : "Routing: not recorded" });
+  rc.setAttr("aria-label", `Edit routing on ${device.title}`);
+  rc.addEventListener("click", () => new RoutingModal(ctx.app, ctx.store, ctx.net, device, () => ctx.refresh()).open());
+  const groups = fhrpGroups(ctx.net);
+  const openFhrp = () => new FhrpModal(ctx.app, ctx.store, ctx.net, device, () => ctx.refresh()).open();
+  for (const e of device.fhrp) {
+    const role = roleOf(groups, device, e);
+    const chip = chips.createEl("button", { cls: "brewin-lan-chip", text: `${describeEntry(e)}${role ? ` · ${roleLabel(role.group.protocol, role.role)}` : ""}` });
+    chip.setAttr("aria-label", `Edit gateway redundancy on ${device.title}`);
+    chip.addEventListener("click", openFhrp);
+  }
+  if (device.fhrp.length === 0) {
+    const chip = chips.createEl("button", { cls: "brewin-lan-chip", text: "Gateway redundancy: none" });
+    chip.setAttr("aria-label", `Add HSRP, VRRP or GLBP on ${device.title}`);
+    chip.addEventListener("click", openFhrp);
+  }
+
+  const a = analyse(ctx.net);
+  const lines = routeLines(a, device);
+  const neighbours = neighbourLines(a, device);
+  if (!lines.length && !neighbours.length) return;
+  const details = box.createEl("details", { cls: "brewin-lan-routes" });
+  details.open = openTables.has(device.path);
+  details.addEventListener("toggle", () => void (details.open ? openTables.add(device.path) : openTables.delete(device.path)));
+  const up = neighbours.filter((n) => n.ok).length;
+  details.createEl("summary", { text: `Routing table · ${lines.length} route${lines.length === 1 ? "" : "s"}${neighbours.length ? ` · ${up} of ${neighbours.length} neighbour${neighbours.length === 1 ? "" : "s"} up` : ""}` });
+  for (const n of neighbours) {
+    const row = details.createDiv({ cls: "brewin-lan-neighbour" + (n.ok ? "" : " is-down") });
+    row.createSpan({ cls: "brewin-lan-neighbour-mark", text: n.ok ? "✓ up" : "✗ down" });
+    row.createSpan({ text: n.text });
+  }
+  const table = details.createDiv({ cls: "brewin-lan-route-lines" });
+  for (const l of lines) table.createDiv({ text: l });
+  details.createDiv({ cls: "brewin-lan-muted", text: "C connected · S static · O OSPF · D EIGRP · B BGP · [distance/metric], metric in hops (AS-path length for BGP)." });
+}
+
 /** A switch's ports, occupancy derived from who says they plug into them. */
 function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): void {
   const count = device.ports;
@@ -676,6 +738,23 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
   // The inventory as a datasheet would put it: "8 × 1G RJ45 · 3 × 1G/2.5G RJ45 · 1 × 10G SFP+".
   const tallies = portTallies(device).filter((p) => p.speeds.length || p.connector || p.medium);
   if (tallies.length) head.createSpan({ cls: "brewin-lan-muted", text: ` · ${tallies.map(describeTally).join(" · ")}` });
+
+  // Bundles and spanning tree: a line each, the channel opening its first port to edit.
+  if (device.portChannels.length || isManageable(device.type, ctx.settings.deviceTypes)) {
+    const l2 = box.createDiv({ cls: "brewin-lan-l2" });
+    for (const ch of device.portChannels) {
+      const chip = l2.createEl("button", { cls: "brewin-lan-chip brewin-lan-po", text: describeChannel(ch, formatPortList) });
+      chip.setAttr("aria-label", `Edit port channel ${ch.id}`);
+      chip.addEventListener("click", () => new PortModal(ctx.app, ctx.store, device, ch.ports[0], () => ctx.refresh()).open());
+    }
+    if (isManageable(device.type, ctx.settings.deviceTypes) && device.managed !== false) {
+      const stp = device.stp;
+      const text = stp.mode || stp.priority !== null ? `Spanning tree: ${[stp.mode ? STP_LABEL[stp.mode] : null, stp.priority !== null ? `priority ${stp.priority}` : null].filter(Boolean).join(", ")}` : "Spanning tree: not recorded";
+      const chip = l2.createEl("button", { cls: "brewin-lan-chip", text });
+      chip.setAttr("aria-label", `Edit spanning tree on ${device.title}`);
+      chip.addEventListener("click", () => new StpModal(ctx.app, ctx.store, device, () => ctx.refresh()).open());
+    }
+  }
   const children = ctx.net.devices.filter((d) => (d.uplink ?? "").toLowerCase() === device.title.toLowerCase());
   // Both ends of every link that touches this device: what plugs in, and the port it uses to plug
   // into something else. The second is the half that used to be invisible — a switch's own uplink
@@ -683,13 +762,17 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
   const claimed = new Map<number, { title: string; path: string; uplink: boolean }[]>();
   const claim = (port: number, entry: { title: string; path: string; uplink: boolean }): void =>
     void claimed.set(port, [...(claimed.get(port) ?? []), entry]);
+  // A link bundled at both ends takes every member of this end's port channel.
+  const members = (port: number, otherEndBundled: boolean): number[] => (otherEndBundled ? channelOf(device.portChannels, port)?.ports ?? [port] : [port]);
   for (const child of children) {
     if (child.uplinkPort === null) continue;
-    claim(child.uplinkPort, { title: child.title, path: child.path, uplink: false });
+    const bundled = !!channelOf(child.portChannels, child.localPort);
+    for (const p of members(child.uplinkPort, bundled)) claim(p, { title: child.title, path: child.path, uplink: false });
   }
   if (device.localPort !== null && device.uplink) {
     const parent = ctx.net.devices.find((d) => d.title.toLowerCase() === (device.uplink ?? "").toLowerCase());
-    claim(device.localPort, { title: `↑ ${device.uplink}`, path: parent?.path ?? device.path, uplink: true });
+    const bundled = !!parent && !!channelOf(parent.portChannels, device.uplinkPort);
+    for (const p of members(device.localPort, bundled)) claim(p, { title: `↑ ${device.uplink}`, path: parent?.path ?? device.path, uplink: true });
   }
 
   const grid = box.createDiv({ cls: "brewin-lan-port-grid" });
@@ -705,11 +788,13 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
     if (resolved.medium === "fibre") cell.addClass("is-fibre");
     if (count !== null && port > count) cell.addClass("is-phantom");
     if (on.some((o) => o.uplink)) cell.addClass("is-uplink");
+    if (resolved.shutdown) cell.addClass("is-shut");
 
-    cell.createSpan({ cls: "brewin-lan-port-no", text: String(port) });
+    const no = cell.createSpan({ cls: "brewin-lan-port-no", text: String(port) });
+    if (resolved.channel) no.createSpan({ cls: "brewin-lan-port-po", text: ` Po${resolved.channel.id}` });
     cell.createSpan({ cls: "brewin-lan-port-name", text: on.map((d) => d.title).join(" + ") || resolved.label || "" });
     // What the port *is*, under what is plugged into it.
-    const spec = [resolved.speeds.length ? formatSpeeds(resolved.speeds) : null, resolved.connector ?? resolved.medium ?? null].filter(Boolean).join(" ");
+    const spec = [resolved.speeds.length ? formatSpeeds(resolved.speeds) : null, resolved.standard ?? resolved.connector ?? resolved.medium ?? null].filter(Boolean).join(" ");
     if (spec) cell.createSpan({ cls: "brewin-lan-port-spec", text: spec });
 
     const bits = [
@@ -721,7 +806,12 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
       resolved.speeds.length ? `capable of ${formatSpeeds(resolved.speeds)}` : null,
       resolved.medium ? (resolved.medium === "fibre" ? "optical" : "electrical") : null,
       resolved.connector,
+      resolved.standard,
       resolved.poe ? "PoE" : null,
+      resolved.channel ? `in port channel ${resolved.channel.id}${resolved.channel.protocol ? ` (${resolved.channel.protocol.toUpperCase()}${resolved.channel.mode ? ` ${resolved.channel.mode}` : ""})` : ""}` : null,
+      resolved.voiceVlan !== null ? `voice VLAN ${resolved.voiceVlan}` : null,
+      resolved.features.length ? resolved.features.map(featureLabel).join(", ") : null,
+      resolved.shutdown ? "shut down" : null,
       count !== null && port > count ? "beyond the port count" : null,
     ].filter(Boolean);
     cell.setAttr(

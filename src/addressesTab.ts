@@ -136,7 +136,7 @@ function drawCell(grid: HTMLElement, ctx: ViewContext, segment: Segment, cell: A
   if (cell.inPool && cell.state === "device") el.addClass("is-inpool");
 
   const who = cell.placement ? `${cell.placement.device.title} (${cell.placement.iface.name})` : null;
-  const bits = [cell.ip, who, cell.state === "gateway" && !who ? "gateway, undocumented" : null, cell.inPool ? "in the DHCP pool" : null, cell.reserved ? "reserved" : null]
+  const bits = [cell.ip, who, cell.state === "gateway" && !who ? (cell.virtual ? "virtual gateway (HSRP/VRRP/GLBP)" : "gateway, undocumented") : null, cell.inPool ? "in the DHCP pool" : null, cell.reserved ? "reserved" : null]
     .filter(Boolean)
     .join(" · ");
   el.setAttr("title", bits);
@@ -146,7 +146,7 @@ function drawCell(grid: HTMLElement, ctx: ViewContext, segment: Segment, cell: A
     el.addEventListener("click", () => ctx.focus((cell.placement as { device: { path: string } }).device.path));
     return;
   }
-  if (cell.state === "network" || cell.state === "broadcast") return;
+  if (cell.state === "network" || cell.state === "broadcast" || cell.virtual) return;
   // A free cell is the fastest route to "put something here".
   el.addClass("is-clickable");
   el.addEventListener("click", () => {

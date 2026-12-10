@@ -1046,3 +1046,77 @@ body.is-phone .brewin-lan-modal input.brewin-lan-modal-title { font-size: 16px; 
 .brewin-lan-overview-cardname { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); }
 .brewin-lan-overview-partners { color: var(--text-accent); }
 .brewin-lan-overview-card .brewin-lan-overview-mono { font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+
+/* ── 1.10: port channels, protocols, standards ─────────────────────────────── */
+.brewin-lan-l2 { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.brewin-lan-port-po { font-weight: 700; color: var(--text-accent); }
+.brewin-lan-port.is-shut { opacity: 0.55; border-style: dashed; }
+.brewin-lan-port-tag.is-bundle { font-weight: 700; border-width: 2px; }
+.brewin-lan-modal .brewin-lan-select { max-width: 100%; }
+.brewin-lan-features { padding: 0.75em 0; border-top: 1px solid var(--background-modifier-border); }
+.brewin-lan-feature-group { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.brewin-lan-feature-group .brewin-lan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.brewin-lan-chip.brewin-lan-feature.is-on { background: var(--interactive-accent); color: var(--text-on-accent); border-color: var(--interactive-accent); }
+body.is-phone .brewin-lan-chip.brewin-lan-feature,
+body.is-phone .brewin-lan-l2 .brewin-lan-chip { min-height: 44px; }
+body.is-phone .brewin-lan-modal select.brewin-lan-select { font-size: 16px; min-height: 44px; }
+.brewin-lan-modal .brewin-lan-choice .setting-item-info { flex: 1 1 45%; min-width: 0; }
+.brewin-lan-modal .brewin-lan-choice .setting-item-control { flex: 1 1 55%; min-width: 0; }
+.brewin-lan-modal .brewin-lan-choice select.brewin-lan-select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+body.is-phone .brewin-lan-modal .brewin-lan-choice { flex-direction: column; align-items: stretch; gap: 8px; }
+body.is-phone .brewin-lan-modal .brewin-lan-choice .setting-item-control { flex-basis: auto; }
+
+/* ── 1.11 routing, gateway redundancy, design check ─────────────────────────── */
+.brewin-lan-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.brewin-lan-modal-blurb { color: var(--text-muted); font-size: var(--font-ui-small); margin-bottom: 8px; }
+.brewin-lan-l3 { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.brewin-lan-routes, .brewin-lan-trace { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 6px 10px; }
+.brewin-lan-routes summary, .brewin-lan-trace summary { cursor: pointer; font-size: var(--font-ui-small); color: var(--text-muted); padding: 2px 0; }
+.brewin-lan-route-lines { font-family: var(--font-monospace); font-size: var(--font-ui-smaller); white-space: pre; overflow-x: auto; margin: 6px 0; line-height: 1.5; }
+.brewin-lan-neighbour { display: flex; gap: 8px; font-size: var(--font-ui-smaller); padding: 2px 0; align-items: baseline; }
+.brewin-lan-neighbour-mark { white-space: nowrap; color: var(--color-green); }
+.brewin-lan-neighbour.is-down .brewin-lan-neighbour-mark { color: var(--text-error); }
+
+.brewin-lan-protocol { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.brewin-lan-protocol-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brewin-lan-rows { display: flex; flex-direction: column; gap: 6px; }
+.brewin-lan-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: nowrap; }
+.brewin-lan-row.is-wrap { flex-wrap: wrap; }
+.brewin-lan-field { display: flex; flex-direction: column; gap: 2px; flex: 1 1 120px; min-width: 0; }
+.brewin-lan-field.is-narrow { flex: 0 1 72px; }
+.brewin-lan-field.is-wide { flex: 2 1 180px; }
+.brewin-lan-field-label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.brewin-lan-field input.brewin-lan-field-input { width: 100%; min-width: 0; }
+.brewin-lan-field input.brewin-lan-field-input.is-invalid { border-color: var(--text-error); box-shadow: 0 0 0 1px var(--text-error); }
+.brewin-lan-field select.brewin-lan-select { width: 100%; }
+.brewin-lan-row > .brewin-lan-chip { align-self: flex-end; }
+.brewin-lan-row-remove { align-self: flex-end; }
+.brewin-lan-adders { display: flex; flex-wrap: wrap; gap: 6px; }
+.brewin-lan-chip.brewin-lan-adder { align-self: flex-start; }
+
+.brewin-lan-verdict { display: flex; gap: 8px; align-items: baseline; margin: 8px 0 4px; font-size: var(--font-ui-small); }
+.brewin-lan-verdict.is-ok { color: var(--color-green); }
+.brewin-lan-verdict.is-bad { color: var(--text-error); }
+.brewin-lan-verdict-mark { font-weight: 600; }
+.brewin-lan-health-controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.brewin-lan-segmented { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.brewin-lan-segmented .brewin-lan-chip.is-on { background: var(--interactive-accent); color: var(--text-on-accent); border-color: transparent; }
+.brewin-lan-trace { margin: 8px 0 12px; }
+.brewin-lan-trace-result { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.brewin-lan-hops { margin: 2px 0; padding-left: 22px; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); line-height: 1.6; }
+.brewin-lan-pill { font-size: 0.72em; border-radius: 999px; padding: 0 7px; margin-right: 6px; border: 1px solid var(--interactive-accent); color: var(--interactive-accent); }
+.brewin-lan-issue-text .brewin-lan-dot { margin-right: 6px; display: inline-block; vertical-align: middle; }
+
+body.is-phone .brewin-lan-row { flex-wrap: wrap; }
+body.is-phone .brewin-lan-field { flex: 1 1 100%; }
+body.is-phone .brewin-lan-field.is-narrow { flex: 1 1 calc(50% - 8px); }
+body.is-phone .brewin-lan-field input.brewin-lan-field-input,
+body.is-phone .brewin-lan-field select.brewin-lan-select { min-height: 44px; font-size: 16px; }
+body.is-phone .brewin-lan-row-remove,
+body.is-phone .brewin-lan-chip.brewin-lan-adder,
+body.is-phone .brewin-lan-segmented .brewin-lan-chip,
+body.is-phone .brewin-lan-l3 .brewin-lan-chip { min-height: 44px; min-width: 44px; }
+body.is-phone .brewin-lan-routes summary, body.is-phone .brewin-lan-trace summary { min-height: 44px; display: flex; align-items: center; }
+body.is-phone .brewin-lan-issue-row { flex-direction: column; align-items: stretch; gap: 6px; }
+body.is-phone .brewin-lan-issue-row .brewin-lan-issue-actions { justify-content: flex-start; }
+.brewin-lan-trace-result { font-size: var(--font-ui-small); }

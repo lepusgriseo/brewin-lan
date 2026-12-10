@@ -21,7 +21,30 @@ Nothing is stored in the plugin. Every note works with it switched off.
   checked: optical into electrical is an error no cable fixes, two ports with no speed in common
   will not come up, and a 2.5G switch on a gigabit port is reported as a gigabit link — the thing
   people are surprised by. Copper is assumed to fall back down the BASE-T ladder; an optic is taken
-  at its word, because a 10G SFP+ will not talk to a 1G one.
+  at its word, because a 10G SFP+ will not talk to a 1G one. Connector, standard and speeds are
+  **dropdowns**: every jack, module cage, fibre connector and in-cage cable from RJ45 to OSFP, and
+  every IEEE 802.3 physical layer from 10BASE5 to 800GBASE (plus the common MSA optics such as
+  1000BASE-ZX, 10GBASE-ZR and 100G-CWDM4), offered only where they fit the connector. Picking a
+  standard sets the medium and the speed — a 1000BASE-T module makes an SFP cage copper. Anything
+  not in the lists can still be typed.
+- **Layer 2 on the port.** Per port: voice VLAN, shut down, and the protocols switched on
+  (PortFast, BPDU guard/filter, root/loop guard, LLDP, CDP, 802.1X, MAB, port security, DHCP
+  snooping and ARP inspection trust, IP source guard, storm control, UDLD, EEE, jumbo frames, flow
+  control, QoS trust). **Port channels** (LACP, PAgP or static) bundle ports into one link; a link
+  bundled at both ends takes every member, and the diagram labels it `9-10⇄1-2`. **Spanning tree**
+  mode and bridge priority per switch, from the chip above the port map.
+- **Layer 3 and gateway redundancy.** On a router, firewall or L3 switch: static routes, OSPF
+  (router ID, networks and areas, passive, timers, network type, default-originate,
+  redistribution), EIGRP (AS, networks, passive) and BGP (local AS, neighbours with their remote
+  AS, networks, default-originate), plus HSRP, VRRP and GLBP groups (group, virtual address,
+  priority, preempt, HSRP version). From these the plugin works out each router's **routing
+  table**, IOS style (`O 10.0.30.0/24 [110/2] via 10.0.12.2`), and which neighbours would come up.
+- **Planning.** Give a device `status: planned` and design freely: the Health tab becomes a
+  design check. It gives a verdict ("nothing stops this design working", or how many problems
+  would), groups everything by layer if you like (cabling, VLANs and switching, addressing,
+  gateway redundancy, routing, rules), marks what the plan *adds* compared with the network as
+  built, and switches between *With the plan* and *As built*. **Trace traffic** follows the routing
+  tables hop by hop from one VLAN to another (or the internet), and back.
 - **Address map** per segment: every address tagged device / gateway / pool / reserved / free, with
   usage figures and the next free static address. Tap a free one to create a device on it.
 - **Health checks** (an unmanaged switch is never a gap for having no address — it has none to
@@ -137,7 +160,105 @@ A VLAN or subnet is a note tagged `Network/VLAN`, with `vlan` (omit it for an un
 which is what most home networks are), `cidr`, `gateway`, `dhcp_range`, `reserved`, `colour` and
 `purpose`, plus `allow:` and `deny:` lists of the segments (and `internet`) it may or may not start
 a connection to — written by the Rules tab, or by hand. Multi-homed devices can use an `interfaces:` list of mappings instead of the flat fields;
-`port_config:` describes access and trunk ports.
+`port_config:` describes access and trunk ports, `port_channels:` the bundles, and `stp_mode:` /
+`stp_priority:` the switch's spanning tree:
+
+```yaml
+port_groups:
+  - ports: 9-10
+    connector: SFP+
+    standard: 10GBASE-SR
+port_config:
+  - port: 9
+    mode: trunk
+    vlan: 1
+    features: [lldp, udld]
+  - port: 3
+    mode: access
+    vlan: 20
+    voice_vlan: 30
+    features: [portfast, bpdu-guard]
+port_channels:
+  - id: 1
+    ports: 9-10
+    protocol: lacp
+    mode: active
+    label: to the access switch
+stp_mode: rapid-pvst+
+stp_priority: 4096
+```
+
+The Layer 2 checks: a bundle that can't form (both ends passive, or LACP against PAgP), a different
+member count at each end, only one end bundled, a port in two channels, members whose hardware or
+VLANs differ, a mode that isn't the protocol's; a link on a shut-down port; BPDU guard (an error
+waiting to happen) or PortFast facing another switch; different optics at the two ends (multimode
+against singlemode, SR against LR); a voice VLAN with no segment; an invalid bridge priority; and,
+with two or more switches recorded, a root bridge that isn't the core switch — the classic case
+where an old access switch with default priority wins the election on its lower MAC.
+
+Routing and gateway redundancy are recorded like this (each is also edited from chips in the
+device profile):
+
+```yaml
+interfaces: [10.0.10.2/24, 10.0.12.1/30, 203.0.113.2/30]
+routes:
+  - to: 0.0.0.0/0
+    via: 203.0.113.1
+ospf:
+  router_id: 1.1.1.1
+  default_originate: true
+  networks:
+    - network: 10.0.10.0/24      # or 10.0.10.0 0.0.0.255, or a VLAN's name
+      area: 0
+      passive: true
+    - network: 10.0.12.0/30
+      area: 0
+eigrp:
+  as: 100
+  networks: [10.0.0.0/8]
+bgp:
+  as: 65001
+  networks: [10.0.0.0/16]
+  neighbours:
+    - ip: 203.0.113.1
+      remote_as: 64500
+      description: ISP
+fhrp:
+  - protocol: hsrp               # hsrp, vrrp or glbp
+    group: 10
+    vip: 10.0.10.1
+    priority: 110
+    preempt: true
+```
+
+The design checks, beyond the ones above:
+
+- **VLANs across links:** trunk at one end and access at the other, native VLANs that differ,
+  access ports in different VLANs, allowed lists that differ; and every device on a tagged VLAN
+  followed to its gateway, so a camera in VLAN 20 on an access port in VLAN 10, or a trunk that
+  prunes the VLAN on the way, is named with the port where it stops. Ports with nothing recorded
+  are never assumed to block anything.
+- **Gateway redundancy:** members that disagree on protocol, virtual address, group number or HSRP
+  version; a virtual address that's someone's own address (allowed only for a VRRP owner) or
+  inside the DHCP pool; a group of one; tied priorities (and who wins on the higher address); the
+  active router without preempt; and, the one that defeats the point, a VLAN whose gateway isn't
+  the virtual address.
+- **Routing:** static routes that won't install (next hop not reachable, or the router's own
+  address) or only work recursively; duplicate router IDs, including ones IOS would take from the
+  highest address; OSPF neighbours that won't form (area, hello/dead timers, subnet mask, both
+  passive) or network types that differ; network statements that match no interface; areas not
+  touching area 0; default-originate with no default to originate; EIGRP AS mismatches; BGP
+  neighbours with the wrong remote AS, only one side configured, an eBGP peer that isn't directly
+  connected without multihop, an iBGP peer with no route to it, and networks BGP won't advertise
+  because the table doesn't hold exactly that prefix.
+- **Rules against routing:** for every pair the Rules tab allows, the trace has to get there and
+  back. A missing route, a loop, or a default route carrying internal traffic out to the ISP is
+  reported, with the router where it goes wrong.
+
+What the simulation leaves out, on purpose: metrics beyond hop count, LSA and area types, BGP
+attributes other than AS-path length, route maps, and IPv6; iBGP is treated as next-hop-self. A
+router with no routing recorded isn't simulated at all, because "not written down" isn't "no
+routes". Point-to-point links (/30, /31) on routers don't need a segment note.
 
 **Parsing is deliberately tolerant.** These notes are written by hand and usually predate the
 plugin, so an address field like

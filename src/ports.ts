@@ -11,6 +11,8 @@
 //
 // Everything else works from `resolvePort`, so the precedence lives in one place.
 
+import { findStandard, mediumOfStandard } from "./ethernet";
+import { channelOf, PortChannel } from "./switching";
 import { Device, PortConfig, PortGroup } from "./types";
 
 export type PortMedium = "copper" | "fibre";
@@ -107,11 +109,17 @@ export function formatSpeeds(speeds: number[]): string {
   return speeds.map(formatSpeed).join("/");
 }
 
-/** Copper or fibre, from whatever was said: the medium itself, the connector, or the speed name. */
-export function mediumFrom(medium: unknown, connector: unknown, speeds: unknown): PortMedium | null {
+/**
+ * Copper or fibre, from whatever was said: the medium itself, then the standard (a 1000BASE-T
+ * module makes an SFP cage copper), then the connector, then the speed's name.
+ */
+export function mediumFrom(medium: unknown, connector: unknown, speeds: unknown, standard: unknown = null): PortMedium | null {
   const stated = String(medium ?? "").trim().toLowerCase();
   if (/^(copper|electrical|rj-?45|twisted|utp|stp|dac|cat\d)/.test(stated)) return "copper";
   if (/^(fibre|fiber|optical|optic|sfp|lc|sc|mpo|glass)/.test(stated)) return "fibre";
+
+  const std = findStandard(typeof standard === "string" ? standard : null);
+  if (std) return mediumOfStandard(std);
 
   const plug = String(connector ?? "").trim().toLowerCase();
   if (plug) {
@@ -177,11 +185,17 @@ export interface ResolvedPort {
   /** Ascending, in Mbit/s. */
   speeds: number[];
   maxSpeed: number | null;
+  standard: string | null;
   poe: boolean;
   mode: "access" | "trunk" | null;
   vlan: number | null;
   allowed: number[];
   label: string | null;
+  features: string[];
+  voiceVlan: number | null;
+  shutdown: boolean;
+  /** The bundle it's a member of. */
+  channel: PortChannel | null;
 }
 
 /**
@@ -194,20 +208,29 @@ export function resolvePort(device: Device, port: number): ResolvedPort {
   const group: PortGroup | undefined = device.portGroups.find((g) => g.ports.includes(port));
   const config: PortConfig | undefined = device.portConfig.find((c) => c.port === port);
 
-  const speeds = config?.speeds.length ? config.speeds : group?.speeds ?? [];
+  const standard = config?.standard ?? group?.standard ?? null;
+  // A standard says its own speed, so a port described only as "10GBASE-SR" is still 10G.
+  const stated = config?.speeds.length ? config.speeds : group?.speeds ?? [];
+  const std = findStandard(standard);
+  const speeds = stated.length ? stated : std ? [std.speed] : [];
   const connector = config?.connector ?? group?.connector ?? null;
-  const medium = config?.medium ?? group?.medium ?? mediumFrom(null, connector, null);
+  const medium = config?.medium ?? group?.medium ?? mediumFrom(null, connector, null, standard);
   return {
     port,
     medium,
     connector,
     speeds,
     maxSpeed: speeds.length ? speeds[speeds.length - 1] : null,
+    standard,
     poe: device.poePorts.includes(port) || group?.poe === true,
     mode: config?.mode ?? null,
     vlan: config?.vlan ?? null,
     allowed: config?.allowed ?? [],
     label: config?.label ?? group?.label ?? null,
+    features: config?.features ?? [],
+    voiceVlan: config?.voiceVlan ?? null,
+    shutdown: config?.shutdown ?? false,
+    channel: channelOf(device.portChannels, port),
   };
 }
 
@@ -229,6 +252,7 @@ export interface PortTally {
   medium: PortMedium | null;
   speeds: number[];
   connector: string | null;
+  standard: string | null;
   poe: boolean;
 }
 
@@ -240,10 +264,10 @@ export function portTallies(device: Device): PortTally[] {
   const groups = new Map<string, PortTally>();
   for (const port of portNumbers(device)) {
     const resolved = resolvePort(device, port);
-    const key = `${resolved.medium ?? "?"}|${resolved.speeds.join(",")}|${resolved.connector ?? ""}|${resolved.poe}`;
+    const key = `${resolved.medium ?? "?"}|${resolved.speeds.join(",")}|${resolved.connector ?? ""}|${resolved.standard ?? ""}|${resolved.poe}`;
     const existing = groups.get(key);
     if (existing) existing.count++;
-    else groups.set(key, { count: 1, medium: resolved.medium, speeds: resolved.speeds, connector: resolved.connector, poe: resolved.poe });
+    else groups.set(key, { count: 1, medium: resolved.medium, speeds: resolved.speeds, connector: resolved.connector, standard: resolved.standard, poe: resolved.poe });
   }
   // Fastest and best-described first; the unknowns fall to the end.
   return [...groups.values()].sort((a, b) => (b.speeds[b.speeds.length - 1] ?? -1) - (a.speeds[a.speeds.length - 1] ?? -1));
@@ -252,7 +276,8 @@ export function portTallies(device: Device): PortTally[] {
 export function describeTally(tally: PortTally): string {
   const bits = [
     tally.speeds.length ? formatSpeeds(tally.speeds) : "speed not recorded",
-    tally.connector ?? tally.medium ?? null,
+    tally.connector ?? (tally.standard ? null : tally.medium) ?? null,
+    tally.standard,
     tally.poe ? "PoE" : null,
   ].filter(Boolean);
   return `${tally.count} × ${bits.join(" ")}`;
@@ -311,17 +336,20 @@ export interface PortHardware {
   medium: PortMedium | null;
   connector: string | null;
   speeds: number[];
+  /** Optional so older callers keep working; absent means none. */
+  standard?: string | null;
   poe: boolean | null;
   label: string | null;
 }
 
 const EMPTY_HARDWARE = (h: PortHardware): boolean =>
-  h.medium === null && h.connector === null && h.speeds.length === 0 && h.poe === null && h.label === null;
+  h.medium === null && h.connector === null && h.speeds.length === 0 && (h.standard ?? null) === null && h.poe === null && h.label === null;
 
 const sameHardware = (a: PortGroup | PortHardware, b: PortGroup | PortHardware): boolean =>
   a.medium === b.medium &&
   (a.connector ?? null) === (b.connector ?? null) &&
   a.speeds.join(",") === b.speeds.join(",") &&
+  (a.standard ?? null) === (b.standard ?? null) &&
   (a.poe ?? null) === (b.poe ?? null) &&
   (a.label ?? null) === (b.label ?? null);
 
@@ -339,7 +367,7 @@ export function applyPortHardware(groups: PortGroup[], ports: number[], hardware
     .filter((g) => g.ports.length > 0);
 
   if (!EMPTY_HARDWARE(hardware) && ports.length > 0) {
-    kept.push({ ports: [...touched].sort((a, b) => a - b), ...hardware });
+    kept.push({ ports: [...touched].sort((a, b) => a - b), ...hardware, standard: hardware.standard ?? null });
   }
 
   const merged: PortGroup[] = [];
@@ -356,13 +384,19 @@ export interface PortSetup {
   vlan: number | null;
   allowed: number[];
   label: string | null;
+  /** Optional so older callers keep working; absent means none. */
+  features?: string[];
+  voiceVlan?: number | null;
+  shutdown?: boolean;
 }
 
 /** Sets the configuration of some ports, one entry each. Nothing set removes their entries. */
 export function applyPortConfig(configs: PortConfig[], ports: number[], setup: PortSetup): PortConfig[] {
   const touched = new Set(ports);
   const kept = configs.filter((c) => !touched.has(c.port));
-  const empty = setup.mode === null && setup.vlan === null && setup.allowed.length === 0 && setup.label === null;
+  const empty =
+    setup.mode === null && setup.vlan === null && setup.allowed.length === 0 && setup.label === null &&
+    (setup.features ?? []).length === 0 && (setup.voiceVlan ?? null) === null && !setup.shutdown;
   if (!empty) {
     for (const port of touched) {
       const previous = configs.find((c) => c.port === port);
@@ -372,10 +406,14 @@ export function applyPortConfig(configs: PortConfig[], ports: number[], setup: P
         vlan: setup.vlan,
         allowed: setup.allowed,
         label: setup.label,
+        features: [...new Set(setup.features ?? [])],
+        voiceVlan: setup.voiceVlan ?? null,
+        shutdown: setup.shutdown ?? false,
         // Hardware overrides on this port are none of this function's business.
         medium: previous?.medium ?? null,
         connector: previous?.connector ?? null,
         speeds: previous?.speeds ?? [],
+        standard: previous?.standard ?? null,
       });
     }
   }
@@ -389,6 +427,7 @@ export function portGroupsToFrontmatter(groups: PortGroup[]): Record<string, unk
     if (g.speeds.length) out.speeds = formatSpeeds(g.speeds);
     if (g.medium) out.medium = g.medium;
     if (g.connector) out.connector = g.connector;
+    if (g.standard) out.standard = g.standard;
     if (g.poe !== null) out.poe = g.poe;
     if (g.label) out.label = g.label;
     return out;
@@ -401,9 +440,24 @@ export function portConfigToFrontmatter(configs: PortConfig[]): Record<string, u
     if (c.vlan !== null) out.vlan = c.vlan;
     if (c.allowed.length) out.allowed = c.allowed;
     if (c.label) out.label = c.label;
+    if (c.voiceVlan !== null) out.voice_vlan = c.voiceVlan;
+    if (c.features.length) out.features = c.features;
+    if (c.shutdown) out.shutdown = true;
     if (c.medium) out.medium = c.medium;
     if (c.connector) out.connector = c.connector;
     if (c.speeds.length) out.speeds = formatSpeeds(c.speeds);
+    if (c.standard) out.standard = c.standard;
+    return out;
+  });
+}
+
+/** Back to frontmatter: `port_channels:` as people write them. */
+export function portChannelsToFrontmatter(channels: PortChannel[]): Record<string, unknown>[] {
+  return channels.map((c) => {
+    const out: Record<string, unknown> = { id: c.id, ports: formatPortList(c.ports) };
+    if (c.protocol) out.protocol = c.protocol;
+    if (c.mode) out.mode = c.mode;
+    if (c.label) out.label = c.label;
     return out;
   });
 }

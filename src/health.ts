@@ -15,7 +15,13 @@ import { findType, hostsOthers, isManageable, DeviceType } from "./deviceTypes";
 import { cidrsOverlap, inRange, inSubnet, intToIp, ipToInt } from "./ip";
 import { externalPaths, inPool, isReserved, Network, nextFreeIn, parentLinks, segmentKey, segmentLabel } from "./network";
 import { formatSpeed, formatSpeeds, linkVerdict, resolvePort } from "./ports";
+import { standardsClash } from "./ethernet";
+import { bundleVerdict, channelOf, DEFAULT_PRIORITY, electRoot, MODES, validPriority } from "./switching";
 import { formatWatts, poeSupplies } from "./power";
+import { fhrpGroups, fhrpIssues, virtualAddresses } from "./fhrp";
+import { analyse, hasRouting, ROUTING_TYPES } from "./routing";
+import { routingIssues } from "./routingHealth";
+import { linkVlanIssues, undefinedVlanIssues, vlanPathIssues } from "./vlans";
 import { Fix, Issue, Segment } from "./types";
 
 export interface HealthOptions {
@@ -81,6 +87,8 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
     }
     if (ipInt === null) continue;
     if (!segment) {
+      // A router's point-to-point link (/30, /31) is a link, not a segment: no note is expected.
+      if (iface.prefix !== null && iface.prefix >= 30 && (ROUTING_TYPES.includes(device.type) || hasRouting(device.routing))) continue;
       add("warn", "no-segment", `${iface.ip} on ${device.title} falls in no known segment — no segment note covers it.`, device.path);
       continue;
     }
@@ -236,6 +244,14 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
             device.path,
             parent.path
           );
+        } else if (verdict.ok && standardsClash(near.standard, far.standard)) {
+          add(
+            "warn",
+            "link-optics-mismatch",
+            `${device.title} port ${link.localPort} and ${parent.title} port ${link.port} won't usually link: ${standardsClash(near.standard, far.standard)}.`,
+            device.path,
+            parent.path
+          );
         } else if (verdict.ok && verdict.speed !== null && verdict.limitedBy !== null) {
           const slow = verdict.limitedBy === "near" ? `${device.title} port ${link.localPort}` : `${parent.title} port ${link.port}`;
           add(
@@ -247,6 +263,45 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
           );
         }
       }
+      // Protocols on the ports at either end that decide whether the link carries anything.
+      const farPort = link.port !== null ? resolvePort(parent, link.port) : null;
+      const nearPort = link.localPort !== null ? resolvePort(device, link.localPort) : null;
+      if (farPort?.shutdown) add("warn", "port-shutdown-in-use", `${device.title} plugs into ${parent.title} port ${link.port}, which is shut down.`, device.path, parent.path);
+      if (nearPort?.shutdown) add("warn", "port-shutdown-in-use", `${device.title} port ${link.localPort} carries its uplink to ${parent.title} but is shut down.`, device.path);
+      const bridge = isManageable(device.type, opts.types) && device.managed !== false && hostsOthers(device.type, opts.types);
+      if (farPort && bridge && farPort.features.includes("bpdu-guard")) {
+        add("warn", "bpdu-guard-to-switch", `${parent.title} port ${link.port} has BPDU guard, but ${device.title} is a switch: the port shuts itself the moment ${device.title} sends a BPDU.`, device.path, parent.path);
+      } else if (farPort && bridge && farPort.features.includes("portfast") && farPort.mode !== "trunk") {
+        add("info", "portfast-to-switch", `${parent.title} port ${link.port} is a PortFast edge port, but ${device.title} is a switch; edge ports are for end devices.`, device.path, parent.path);
+      }
+
+      // VLANs: the two ends of the cable have to agree on access or trunk, and on which VLANs.
+      issues.push(...linkVlanIssues(link));
+
+      // A bundle: both ends name a port channel, and the link lands on one member of each.
+      const farCh = channelOf(parent.portChannels, link.port);
+      const nearCh = channelOf(device.portChannels, link.localPort);
+      if (farCh && nearCh) {
+        // Both ends bundled: the link is every member, so each is taken at both ends.
+        for (const p of farCh.ports) if (p !== link.port) claimPort(parent.path, p, { title: `${device.title} (Po${farCh.id})`, path: device.path });
+        for (const p of nearCh.ports) if (p !== link.localPort) claimPort(device.path, p, { title: `the uplink to ${parent.title} (Po${nearCh.id})`, path: device.path });
+        const why = bundleVerdict(nearCh, farCh);
+        if (why) add("error", "channel-wont-form", `The bundle between ${device.title} (Po${nearCh.id}) and ${parent.title} (Po${farCh.id}) won't form: ${why}.`, device.path, parent.path);
+        if (nearCh.ports.length !== farCh.ports.length) {
+          add(
+            "warn",
+            "channel-size-mismatch",
+            `${device.title}'s Po${nearCh.id} has ${nearCh.ports.length} ports but ${parent.title}'s Po${farCh.id} has ${farCh.ports.length}, so some members have nothing at the other end.`,
+            device.path,
+            parent.path
+          );
+        }
+      } else if (farCh && link.localPort !== null) {
+        add("warn", "channel-one-sided", `${parent.title} bundles its link to ${device.title} as Po${farCh.id}, but ${device.title} port ${link.localPort} is a plain port.${farCh.protocol === "static" ? " A static bundle facing plain ports can loop or drop traffic." : ""}`, device.path, parent.path);
+      } else if (nearCh && link.port !== null) {
+        add("warn", "channel-one-sided", `${device.title} bundles its uplink as Po${nearCh.id}, but ${parent.title} port ${link.port} is a plain port.${nearCh.protocol === "static" ? " A static bundle facing plain ports can loop or drop traffic." : ""}`, device.path, parent.path);
+      }
+
       if (link.localPort !== null) {
         if (link.localPort < 1 || (device.ports !== null && link.localPort > device.ports)) {
           add(
@@ -307,6 +362,7 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
       ...new Set([
         ...device.portGroups.flatMap((g) => g.ports),
         ...device.portConfig.map((c) => c.port),
+        ...device.portChannels.flatMap((c) => c.ports),
       ]),
     ]
       .filter((p) => p < 1 || p > (device.ports as number))
@@ -336,6 +392,85 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
       device.path
     );
   }
+
+  // ── Port channels, port protocols and spanning tree ────────────────────────
+  for (const device of devices) {
+    const seen = new Map<number, number>();
+    for (const ch of device.portChannels) {
+      for (const p of ch.ports) {
+        const other = seen.get(p);
+        if (other !== undefined) add("error", "port-in-two-channels", `${device.title} port ${p} is in both Po${other} and Po${ch.id}.`, device.path);
+        else seen.set(p, ch.id);
+      }
+      const members = ch.ports.map((p) => resolvePort(device, p));
+      if (new Set(members.map((m) => `${m.speeds.join(",")}|${m.medium ?? ""}`)).size > 1) {
+        add("warn", "channel-mixed-hardware", `${device.title}'s Po${ch.id} mixes ports of different speeds or media; the ports in a bundle have to be alike.`, device.path);
+      }
+      if (new Set(members.map((m) => `${m.mode ?? ""}|${m.vlan ?? ""}|${m.allowed.join(",")}`)).size > 1) {
+        add("warn", "channel-mixed-config", `${device.title}'s Po${ch.id} has ports set up differently (access or trunk, or VLANs); a switch suspends the ones that don't match.`, device.path);
+      }
+      if (ch.protocol && ch.mode && !MODES[ch.protocol].includes(ch.mode)) {
+        add("warn", "channel-mode-protocol", `${device.title}'s Po${ch.id} says ${ch.protocol.toUpperCase()} with mode ${ch.mode}, which belongs to another protocol.`, device.path);
+      }
+      if (ch.ports.length === 1) add("info", "channel-single", `${device.title}'s Po${ch.id} has a single port, so it carries no more than that port does.`, device.path);
+      if (ch.protocol === "lacp" && ch.ports.length > 8) add("info", "channel-over-eight", `${device.title}'s Po${ch.id} has ${ch.ports.length} ports; LACP uses at most 8 at once and holds the rest in standby.`, device.path);
+    }
+    for (const c of device.portConfig) {
+      if (c.voiceVlan !== null && !net.segments.some((s) => s.vlanId === c.voiceVlan)) {
+        add("warn", "unknown-voice-vlan", `${device.title} port ${c.port} has voice VLAN ${c.voiceVlan}, which has no segment note.`, device.path);
+      }
+    }
+  }
+
+  // Spanning tree: which switch becomes root bridge, from the priorities and MACs recorded.
+  const bridges = devices.filter((d) => d.status === "active" && (d.stp.mode !== null || d.stp.priority !== null));
+  for (const d of bridges) {
+    if (d.stp.priority !== null && !validPriority(d.stp.priority)) {
+      add("warn", "stp-priority-invalid", `${d.title}'s bridge priority ${d.stp.priority} isn't valid: it must be a multiple of 4096 from 0 to 61440.`, d.path);
+    }
+  }
+  if (bridges.length >= 2) {
+    const parentOf = new Map(links.filter((l) => l.parent).map((l) => [l.device.path, l.parent!.path]));
+    const depth = (path: string): number => {
+      let n = 0;
+      for (let p = parentOf.get(path); p && n < 64; p = parentOf.get(p)) n++;
+      return n;
+    };
+    const candidates = bridges.map((d) => ({
+      path: d.path,
+      title: d.title,
+      priority: d.stp.priority ?? DEFAULT_PRIORITY,
+      mac: d.ifaces.find((i) => i.mac)?.mac ?? null,
+      depth: depth(d.path),
+    }));
+    const root = electRoot(candidates);
+    const top = Math.min(...candidates.map((c) => c.depth));
+    const cores = candidates.filter((c) => c.depth === top);
+    if (!root) {
+      const low = Math.min(...candidates.map((c) => c.priority));
+      const tied = candidates.filter((c) => c.priority === low).map((c) => c.title);
+      add("info", "stp-root-unclear", `${tied.join(" and ")} share the lowest bridge priority (${low}) and not every MAC is recorded, so which becomes root bridge can't be told. Give the one you want a lower priority.`, bridges[0].path);
+    } else if (cores.length === 1 && root.path !== cores[0].path) {
+      add(
+        "warn",
+        "stp-root-not-core",
+        `Spanning tree would make ${root.title} the root bridge (priority ${root.priority}), not ${cores[0].title}, which is nearest the gateway. Give ${cores[0].title} a lower priority, such as 4096.`,
+        cores[0].path,
+        root.path
+      );
+    }
+    const modes = new Set(bridges.map((d) => d.stp.mode).filter((m) => m !== null));
+    if (modes.size > 1) {
+      add("info", "stp-mixed-modes", `The switches run different spanning-tree modes (${[...modes].join(", ")}); they interoperate, but links between different modes fall back to the slower behaviour.`, bridges[0].path);
+    }
+  }
+
+  // ── VLANs end to end, gateway redundancy, routing ──────────────────────────
+  const groups = fhrpGroups(net, devices);
+  issues.push(...vlanPathIssues(net, devices, groups, opts.types));
+  issues.push(...undefinedVlanIssues(net, devices));
+  issues.push(...fhrpIssues(net, groups, devices));
+  issues.push(...routingIssues(net, analyse(net), groups));
 
   // ── PoE ────────────────────────────────────────────────────────────────────
   //
@@ -403,10 +538,11 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
     add(r.severity, r.code, r.message, r.path, r.otherPath, panel ? { kind: "new-device", title: panel, type: "patch-panel", ip: "", prefix: null, label: `Add a note for ${panel}` } : null);
   }
 
-  // Unclaimed gateways come last: useful, but never urgent.
+  // Unclaimed gateways come last: useful, but never urgent. A virtual (HSRP/VRRP) address is held by its group.
+  const virtual = virtualAddresses(groups);
   for (const segment of net.segments) {
     const gateway = segment.gateway === null ? null : ipToInt(segment.gateway);
-    if (gateway === null) continue;
+    if (gateway === null || virtual.has(segment.gateway as string)) continue;
     const held = net.placements.some((p) => p.ipInt === gateway && p.segment !== null && segmentKey(p.segment) === segmentKey(segment));
     if (!held) {
       add("info", "gateway-undocumented", `Nothing documents ${segment.gateway}, the gateway of ${segmentLabel(segment)}.`, segment.path, null, {
