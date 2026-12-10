@@ -1,4 +1,7 @@
-import { getAllTags, Notice, Plugin, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { App, getAllTags, Notice, Plugin, SuggestModal, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
+import { NewSiteModal } from "./sitesTab";
+import { Network } from "./network";
+import { SiteNet } from "./sites";
 import { hasTag } from "./parse";
 import { BrewinLanSettings, BrewinLanSettingTab, migrateSettings } from "./settings";
 import { LanStore } from "./lanStore";
@@ -24,12 +27,12 @@ export default class BrewinLanPlugin extends Plugin {
     this.addCommand({
       id: "new-device",
       name: "New device",
-      callback: () => new DeviceModal(this.app, this.store, this.store.network(), this.settings.deviceTypes, () => this.refreshViews()).open(),
+      callback: () => new DeviceModal(this.app, this.store, this.currentNet(), this.settings.deviceTypes, () => this.refreshViews()).open(),
     });
     this.addCommand({
       id: "new-segment",
       name: "New VLAN or subnet",
-      callback: () => new SegmentModal(this.app, this.store, () => this.refreshViews()).open(),
+      callback: () => new SegmentModal(this.app, this.store, () => this.refreshViews(), this.currentNet().site).open(),
     });
     this.addCommand({
       id: "import",
@@ -37,7 +40,7 @@ export default class BrewinLanPlugin extends Plugin {
       checkCallback: (checking) => {
         if (!this.settings.importOn) return false;
         if (!checking)
-          new ImportModal(this.app, this.store, this.store.network(), this.settings.deviceTypes, () => this.refreshViews(), (path) => {
+          new ImportModal(this.app, this.store, this.currentNet(), this.settings.deviceTypes, () => this.refreshViews(), (path) => {
             const f = this.app.vault.getAbstractFileByPath(path);
             if (f instanceof TFile) void this.app.workspace.getLeaf(false).openFile(f);
           }).open();
@@ -53,8 +56,8 @@ export default class BrewinLanPlugin extends Plugin {
           if (checking) return true;
           void (async () => {
             await this.activate();
-            const view = this.app.workspace.getLeavesOfType(LAN_VIEW_TYPE)[0]?.view;
-            if (view instanceof LanView) {
+            const view = this.lastView();
+            if (view) {
               const path = await view.saveImage(format);
               if (path) await this.app.workspace.openLinkText(path, "", true);
             }
@@ -85,21 +88,64 @@ export default class BrewinLanPlugin extends Plugin {
       },
     });
     this.addCommand({
+      id: "subnet-calculator",
+      name: "Open the subnet calculator",
+      checkCallback: (checking) => {
+        if (!this.settings.calculatorOn) return false;
+        if (!checking) void this.activate().then((view) => view?.showTab("calculator"));
+        return true;
+      },
+    });
+    this.addCommand({
       id: "check",
       name: "Check the network",
       checkCallback: (checking) => {
         if (!this.settings.healthOn) return false;
         if (checking) return true;
-        const issues = shownIssues(findIssues(this.store.network(), { types: this.settings.deviceTypes, includeRetired: this.settings.includeRetired }), this.settings);
+        // Every network; an issue between two networks is listed under both, so it's counted once.
+        const sites = this.store.sites();
+        const seen = new Set<string>();
+        const issues = sites
+          .flatMap(({ site, net }) =>
+            shownIssues([...findIssues(net, { types: this.settings.deviceTypes, includeRetired: this.settings.includeRetired }), ...this.store.crossIssuesFor(site.id)], this.settings)
+          )
+          .filter((i) => {
+            const key = i.code.startsWith("cross-") ? `${i.code}|${i.message}` : `${i.code}|${i.path}|${i.message}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
         const { error, warn, info } = countBySeverity(issues);
+        const scope = sites.length > 1 ? `LAN (${sites.length} networks)` : "LAN";
         new Notice(
           error + warn === 0
-            ? `LAN: nothing contradictory. ${info} gap${info === 1 ? "" : "s"} noted.`
-            : `LAN: ${error} contradiction${error === 1 ? "" : "s"}, ${warn} disagreement${warn === 1 ? "" : "s"}, ${info} gap${info === 1 ? "" : "s"}.`
+            ? `${scope}: nothing contradictory. ${info} gap${info === 1 ? "" : "s"} noted.`
+            : `${scope}: ${error} contradiction${error === 1 ? "" : "s"}, ${warn} disagreement${warn === 1 ? "" : "s"}, ${info} gap${info === 1 ? "" : "s"}.`
         );
         void this.activate();
         return true;
       },
+    });
+    this.addCommand({
+      id: "open-network",
+      name: "Open a network in a new tab",
+      callback: () =>
+        new SitePicker(this.app, this.store.sites(), (s) => void this.openSite(s.site.id, true)).open(),
+    });
+    this.addCommand({
+      id: "all-networks",
+      name: "Show all networks",
+      checkCallback: (checking) => {
+        if (this.store.sites().length < 2) return false;
+        if (!checking) void this.activate().then((view) => view?.showOverview());
+        return true;
+      },
+    });
+    this.addCommand({
+      id: "new-network",
+      name: "New network",
+      callback: () =>
+        new NewSiteModal(this.app, this.store, this.store.sites(), (site) => void this.openSite(site.id, false)).open(),
     });
     this.addCommand({
       id: "adopt",
@@ -143,7 +189,8 @@ export default class BrewinLanPlugin extends Plugin {
       const root = folder.replace(/\/+$/, "");
       return root !== "" && (path === root + ".md" || path.startsWith(root + "/"));
     };
-    if (inside(s.devicesFolder) || inside(s.segmentsFolder)) return true;
+    // Anything under the networks folder: a note in any network, or a folder that makes a new one.
+    if (inside(s.devicesFolder) || inside(s.segmentsFolder) || inside(this.store.root())) return true;
     if (this.store.knows(path)) return true;
     if (!(file instanceof TFile)) return false;
     const cache = this.app.metadataCache.getFileCache(file);
@@ -155,7 +202,7 @@ export default class BrewinLanPlugin extends Plugin {
     // Leaves are cleaned up by Obsidian; the plugin holds nothing else.
   }
 
-  async activate(): Promise<void> {
+  async activate(): Promise<LanView | null> {
     const { workspace } = this.app;
     let leaf = workspace.getLeavesOfType(LAN_VIEW_TYPE)[0];
     if (!leaf) {
@@ -163,7 +210,34 @@ export default class BrewinLanPlugin extends Plugin {
       leaf = workspace.getLeaf(true);
       await leaf.setViewState({ type: LAN_VIEW_TYPE, active: true });
     }
-    void workspace.revealLeaf(leaf);
+    // Awaited: a tab restored in the background is a placeholder until it's revealed.
+    await workspace.revealLeaf(leaf);
+    return leaf.view instanceof LanView ? leaf.view : null;
+  }
+
+  /** The LAN tab used last, if one is open — what "New device" and the others act on. */
+  lastView(): LanView | null {
+    const recent = this.app.workspace.getMostRecentLeaf();
+    if (recent?.view instanceof LanView) return recent.view;
+    const first = this.app.workspace.getLeavesOfType(LAN_VIEW_TYPE)[0]?.view;
+    return first instanceof LanView ? first : null;
+  }
+
+  /** The network the last LAN tab shows, or the main one. */
+  currentNet(): Network {
+    return this.lastView()?.currentNet() ?? this.store.network();
+  }
+
+  /** Show a network: in the LAN tab already open, or in a new tab of its own beside it. */
+  async openSite(siteId: string, newTab: boolean): Promise<void> {
+    if (!newTab) {
+      const view = await this.activate();
+      view?.openSite(siteId);
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.setViewState({ type: LAN_VIEW_TYPE, active: true, state: { site: siteId } });
+    await this.app.workspace.revealLeaf(leaf);
   }
 
   refreshViews(): void {
@@ -191,5 +265,24 @@ export default class BrewinLanPlugin extends Plugin {
     // The store holds the settings object by reference, but its network was read under the old
     // folders, tags and device types.
     this.store.invalidate();
+  }
+}
+
+/** Pick a network by name. */
+class SitePicker extends SuggestModal<SiteNet> {
+  constructor(app: App, private sites: SiteNet[], private choose: (s: SiteNet) => void) {
+    super(app);
+    this.setPlaceholder("Which network?");
+  }
+  getSuggestions(query: string): SiteNet[] {
+    const q = query.trim().toLowerCase();
+    return this.sites.filter((s) => s.site.name.toLowerCase().includes(q));
+  }
+  renderSuggestion(s: SiteNet, el: HTMLElement): void {
+    el.createDiv({ text: s.site.name });
+    el.createDiv({ cls: "brewin-lan-search-detail", text: `${s.net.devices.length} devices · ${s.site.folder || "vault root"}` });
+  }
+  onChooseSuggestion(s: SiteNet): void {
+    this.choose(s);
   }
 }

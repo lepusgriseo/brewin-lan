@@ -131,7 +131,7 @@ export class ImportModal extends Modal {
         ports: null,
         managed: null,
         location: "",
-      });
+      }, this.net.site);
     }
     new Notice(`${chosen.length} device note${chosen.length === 1 ? "" : "s"} created. Each still needs its uplink.`);
     this.onDone();

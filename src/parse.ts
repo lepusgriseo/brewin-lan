@@ -73,6 +73,15 @@ export function linkText(value: unknown): string | null {
   return base.replace(/\.md$/i, "").trim() || null;
 }
 
+/** `[[Lab/Devices/Router|Router]]` → `Lab/Devices/Router`; a bare name (no folder) → null. */
+export function linkPath(value: unknown): string | null {
+  const raw = asString(value);
+  if (raw === null) return null;
+  const inner = /^\[\[(.+?)\]\]$/.exec(raw);
+  const body = (inner ? inner[1] : raw).split("|")[0].split("#")[0].replace(/\.md$/i, "").trim();
+  return body.includes("/") ? body : null;
+}
+
 const IFACE_NAME = /\b(eth\d+|en[a-z0-9]+|wlan\d+|wl[a-z0-9]+|wg\d+|br\d+|bond\d+|vlan\d+|lo|tun\d+|tap\d+|usb\d+)\b/i;
 const ASSIGNMENTS: Record<string, Assignment> = { static: "static", dhcp: "dhcp", reserved: "reserved", fixed: "static", manual: "static" };
 
@@ -257,6 +266,7 @@ export function deviceFromNote(note: NoteInput, types: DeviceType[]): Device {
     location: asString(pick(fm, "location", "room", "site")),
     ifaces,
     uplink: linkText(pick(fm, "uplink", "connectedto", "parent", "upstream")),
+    uplinkPath: linkPath(pick(fm, "uplink", "connectedto", "parent", "upstream")),
     uplinkPort: asNumber(pick(fm, "uplink port", "uplinkport", "remote port", "port on uplink", "parentport", "far port")),
     localPort: asNumber(pick(fm, "local port", "localport", "own port", "this port", "near port", "uplink local port")),
     cable: asString(pick(fm, "cable", "cable label", "cable id")),

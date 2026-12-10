@@ -1,7 +1,8 @@
 import { App } from "obsidian";
 import { LanStore } from "./lanStore";
 import { BrewinLanSettings } from "./settings";
-import { Network, segmentKey } from "./network";
+import { CrossLink, Network, segmentKey } from "./network";
+import { SiteNet } from "./sites";
 import { segmentColour } from "./palette";
 import { Device, Issue, Segment } from "./types";
 
@@ -10,7 +11,12 @@ export interface ViewContext {
   app: App;
   store: LanStore;
   settings: BrewinLanSettings;
+  /** The network being looked at. */
   net: Network;
+  /** Every network, the main one first; `net` is one of them. */
+  sites: SiteNet[];
+  /** Every link between two networks. */
+  links: CrossLink[];
   issues: Issue[];
   /** Open a note in the main area. */
   open(path: string): void;
@@ -21,6 +27,8 @@ export interface ViewContext {
   colourOf(segment: Segment | null): string;
   /** Issues attached to one note, for the profile panel and the table's warning dots. */
   issuesFor(path: string): Issue[];
+  /** Look at another network in this view, and optionally select one of its devices. */
+  openSite(siteId: string, devicePath?: string | null): void;
   /** Open the device editor — what a gap in the Health tab, or the profile's ✎, reaches for. */
   edit(device: Device): void;
 }

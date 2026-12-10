@@ -17,7 +17,50 @@ export interface Placement {
   ipInt: number | null;
 }
 
+/**
+ * A network: one folder with its own devices and segments. The vault can hold several (home, a
+ * lab, a second house); each is read and checked on its own, and `uplink:` may cross between them.
+ * Defined in sites.ts — declared here so a Network can carry its own.
+ */
+export interface Site {
+  /** The network's folder, which is also its id. */
+  id: string;
+  name: string;
+  folder: string;
+  devicesFolder: string;
+  segmentsFolder: string;
+  /** What new notes in this network point `up:` at. */
+  hub: string;
+  /** The network the settings' folders describe — where notes outside any network folder belong. */
+  main: boolean;
+}
+
+/** One end of a link between two networks. */
+export interface LinkEnd {
+  siteId: string;
+  siteName: string;
+  device: Device;
+}
+
+/** A device whose `uplink:` is a device in another network — a VPN peer, a tunnel, a WAN link. */
+export interface CrossLink {
+  /** The device that names the uplink. */
+  from: LinkEnd;
+  /** The device it names. */
+  to: LinkEnd;
+  port: number | null;
+  localPort: number | null;
+}
+
+/** The network the tests and a single-network vault get when nothing says otherwise. */
+export const LONE_SITE: Site = { id: "", name: "Network", folder: "", devicesFolder: "", segmentsFolder: "", hub: "", main: true };
+
 export interface Network {
+  site: Site;
+  /** Links out of this network: its devices whose uplink is elsewhere. */
+  external: CrossLink[];
+  /** Links into it: devices elsewhere whose uplink is one of these. */
+  incoming: CrossLink[];
   devices: Device[];
   /** Patch panels: passive, so not on the diagram or in the address checks, but cables run through them. */
   panels: Device[];
@@ -52,7 +95,7 @@ export function segmentFor(iface: Iface, segments: Segment[]): Segment | null {
 
 export const PATCH_PANEL = "patch-panel";
 
-export function buildNetwork(all: Device[], segments: Segment[]): Network {
+export function buildNetwork(all: Device[], segments: Segment[], site: Site = LONE_SITE): Network {
   const panels = all.filter((d) => d.type === PATCH_PANEL);
   const devices = all.filter((d) => d.type !== PATCH_PANEL);
   const placements: Placement[] = [];
@@ -64,6 +107,9 @@ export function buildNetwork(all: Device[], segments: Segment[]): Network {
   const segmentIndex = new Map<string, number>();
   segments.forEach((s, i) => segmentIndex.set(segmentKey(s), i));
   return {
+    site,
+    external: [],
+    incoming: [],
     devices,
     panels,
     segments,
@@ -87,6 +133,23 @@ export function resolveDevice(name: string | null, devices: Device[]): Device | 
     devices.find((d) => d.path.toLowerCase().endsWith("/" + needle + ".md")) ??
     null
   );
+}
+
+/** Does a note path answer to a link written with a folder path (`Lab/Devices/Router`)? */
+export function pathMatches(notePath: string, linkPath: string): boolean {
+  const p = notePath.toLowerCase().replace(/\.md$/, "");
+  const l = linkPath.toLowerCase().replace(/^\/+/, "");
+  return p === l || p.endsWith("/" + l);
+}
+
+/**
+ * The device a device's uplink names, among these. A link written with a path means exactly that
+ * note, so it never falls back to a same-named device here — that's how `[[Lab/Devices/Router]]`
+ * reaches the Lab's Router from a network that has a Router of its own.
+ */
+export function resolveUplink(device: Device, devices: Device[]): Device | null {
+  if (device.uplinkPath) return devices.find((d) => pathMatches(d.path, device.uplinkPath as string)) ?? null;
+  return resolveDevice(device.uplink, devices);
 }
 
 /** Every address in use on a segment, as integers — what "next free" has to avoid. */
@@ -144,8 +207,10 @@ export interface ParentLink {
   device: Device;
   /** The device it plugs into, once resolved and once any loop has been cut. */
   parent: Device | null;
-  /** Named an uplink that matched no device. */
+  /** Named an uplink that matched no device, here or in another network. */
   detached: boolean;
+  /** The uplink is a device in another network: not detached, but not drawn as a parent here. */
+  external: boolean;
   /** The parent this link originally named, when it had to be cut to break a loop. */
   cutParent: string | null;
   /** Port at the parent's end. */
@@ -162,15 +227,17 @@ export interface ParentLink {
  * cut for layout purposes and remembered in `cutParent`, so the diagram still draws and the health
  * panel can still report the mistake.
  */
-export function parentLinks(devices: Device[]): ParentLink[] {
+export function parentLinks(devices: Device[], elsewhere: ReadonlySet<string> = new Set()): ParentLink[] {
   const byPath = new Map(devices.map((d) => [d.path, d]));
   const rows: ParentLink[] = devices.map((device) => {
-    const target = resolveDevice(device.uplink, devices);
+    const target = resolveUplink(device, devices);
     const parent = target && target.path !== device.path ? target : null;
+    const external = parent === null && elsewhere.has(device.path);
     return {
       device,
       parent,
-      detached: device.uplink !== null && parent === null,
+      detached: device.uplink !== null && parent === null && !external,
+      external,
       // A device naming itself is its own kind of loop, and the only one worth calling out here.
       cutParent: target && target.path === device.path ? device.path : null,
       port: device.uplinkPort,
@@ -211,4 +278,9 @@ export function linkPorts(device: { uplinkPort: number | null; localPort: number
 /** Addresses with no segment at all — the ones a new segment note would explain. */
 export function unplaced(net: Network): Placement[] {
   return net.placements.filter((p) => p.segment === null && p.ipInt !== null);
+}
+
+/** The paths of this network's devices whose uplink is in another network — for parentLinks. */
+export function externalPaths(net: Network): Set<string> {
+  return new Set(net.external.map((l) => l.from.device.path));
 }

@@ -1,8 +1,8 @@
 import { choiceLabel, freePorts, uplinkChoices } from "./guide";
 import { App, Modal, Notice, Setting } from "obsidian";
-import { DeviceType, isManageable } from "./deviceTypes";
+import { DeviceType, hostsOthers, isManageable } from "./deviceTypes";
 import { normaliseMac, parseAddress } from "./ip";
-import { nextFreeIn, Network, segmentKey, segmentLabel } from "./network";
+import { nextFreeIn, Network, pathMatches, segmentKey, segmentLabel } from "./network";
 import { LanStore, NewDeviceFields } from "./lanStore";
 import { Device, DeviceStatus, Segment } from "./types";
 
@@ -43,7 +43,8 @@ export class DeviceModal extends Modal {
       mac: iface?.mac ?? "",
       vlan: iface?.vlan ?? null,
       assign: iface?.assign && iface.assign !== "unknown" ? iface.assign : "",
-      uplink: editing?.uplink ?? null,
+      // Kept as the path when it was written with one: that's what points at another network.
+      uplink: editing?.uplinkPath ?? editing?.uplink ?? null,
       uplinkPort: editing?.uplinkPort ?? null,
       localPort: editing?.localPort ?? null,
       ports: editing?.ports ?? null,
@@ -192,16 +193,33 @@ export class DeviceModal extends Modal {
       uplinkSelect.createEl("option", { value: "", text: "— none —" });
       const choices = uplinkChoices(this.net, this.segment, this.types, this.editing?.path ?? null);
       for (const c of choices) uplinkSelect.createEl("option", { value: c.device.title, text: choiceLabel(c) });
-      if (current && !choices.some((c) => c.device.title === current)) uplinkSelect.createEl("option", { value: current, text: `${current} (not a known host)` });
+      // Kit in the other networks, by path: a VPN peer or the far end of a tunnel or WAN link.
+      const elsewhere = this.store
+        .sites()
+        .filter((s) => s.site.id !== this.net.site.id)
+        .flatMap((s) => s.net.devices.filter((d) => hostsOthers(d.type, this.types)).map((d) => ({ s, d, value: d.path.replace(/\.md$/, "") })));
+      if (elsewhere.length) {
+        const group = uplinkSelect.createEl("optgroup", { attr: { label: "Other networks" } });
+        for (const o of elsewhere) {
+          const opt = group.createEl("option", { text: `${o.s.site.name} · ${o.d.title}` });
+          opt.value = o.value;
+        }
+      }
+      const known = choices.some((c) => c.device.title === current) || elsewhere.some((o) => o.value === current);
+      if (current && !known) {
+        const opt = uplinkSelect.createEl("option", { text: `${current.split("/").pop() ?? current} (not a known host)` });
+        opt.value = current;
+      }
       uplinkSelect.value = current;
     };
     // Its free ports as chips: one tap fills "their port".
     const drawPortChips = (): void => {
       if (!portChips) return;
       portChips.empty();
-      const host = this.net.devices.find((d) => d.title === this.fields.uplink);
-      if (!host) return;
-      const free = freePorts(this.net, host);
+      const found = this.uplinkHost();
+      if (!found) return;
+      const { host, net } = found;
+      const free = freePorts(net, host);
       if (!free.length) {
         portChips.createSpan({ cls: "brewin-lan-muted", text: host.ports === null ? `${host.title}'s port count isn't recorded.` : `No free ports on ${host.title}.` });
         return;
@@ -218,7 +236,7 @@ export class DeviceModal extends Modal {
       }
     };
     const describePorts = (): void => {
-      const uplink = this.fields.uplink;
+      const uplink = this.fields.uplink ? this.uplinkHost()?.host.title ?? this.fields.uplink.split("/").pop() ?? null : null;
       portsRow?.setName(uplink ? `Ports on the link to ${uplink}` : "Ports on the link");
       portsRow?.setDesc(
         uplink
@@ -352,11 +370,26 @@ export class DeviceModal extends Modal {
         ip: parsed?.ip ?? "",
         prefix: parsed?.prefix ?? this.fields.prefix ?? this.segment?.cidr?.prefix ?? null,
         mac: normaliseMac(this.fields.mac) ?? "",
-      });
-      new Notice(`Device created: ${title}`);
+      }, this.net.site);
+      new Notice(`Device created: ${title}${this.net.site.main ? "" : ` in ${this.net.site.name}`}`);
     }
     this.onDone();
     this.close();
+  }
+
+  /** The device the uplink field names: here by title, or anywhere by path. */
+  private uplinkHost(): { host: Device; net: Network } | null {
+    const v = this.fields.uplink;
+    if (!v) return null;
+    if (!v.includes("/")) {
+      const host = this.net.devices.find((d) => d.title === v);
+      return host ? { host, net: this.net } : null;
+    }
+    for (const { net } of this.store.sites()) {
+      const host = net.devices.find((d) => pathMatches(d.path, v));
+      if (host) return { host, net };
+    }
+    return null;
   }
 
   onClose(): void {

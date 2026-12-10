@@ -13,7 +13,7 @@ import { unknownTargets } from "./rules";
 import { runIssues } from "./runs";
 import { findType, hostsOthers, isManageable, DeviceType } from "./deviceTypes";
 import { cidrsOverlap, inRange, inSubnet, intToIp, ipToInt } from "./ip";
-import { inPool, isReserved, Network, nextFreeIn, parentLinks, segmentKey, segmentLabel } from "./network";
+import { externalPaths, inPool, isReserved, Network, nextFreeIn, parentLinks, segmentKey, segmentLabel } from "./network";
 import { formatSpeed, formatSpeeds, linkVerdict, resolvePort } from "./ports";
 import { formatWatts, poeSupplies } from "./power";
 import { Fix, Issue, Segment } from "./types";
@@ -174,7 +174,7 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
 
   // ── Uplinks and ports ──────────────────────────────────────────────────────
   const devices = net.devices.filter((d) => opts.includeRetired || d.status !== "retired");
-  const links = parentLinks(devices);
+  const links = parentLinks(devices, externalPaths(net));
   // Keyed by "<device path>#<port>". Both ends of every link are recorded here, because a port is
   // occupied whether the cable arrives or leaves: a switch's own uplink port is not free for a
   // laptop just because the switch is the one that named it.
@@ -199,7 +199,7 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
       );
     }
     if (link.detached) {
-      add("warn", "uplink-unresolved", `${device.title} uplinks to "${device.uplink}", which matches no device note.`, device.path);
+      add("warn", "uplink-unresolved", `${device.title} uplinks to "${device.uplinkPath ?? device.uplink}", which matches no device note in this network or another.`, device.path);
     }
     if (parent) {
       if (!hostsOthers(parent.type, opts.types)) {

@@ -2,11 +2,12 @@ import { stepLabel, undoAction, UndoStack } from "./undo";
 import { addressOf, changeLine, changeText, runOf, uplinkOf, uplinkText } from "./changelog";
 import { App, CachedMetadata, normalizePath, TFile, TFolder } from "obsidian";
 import { BrewinLanSettings } from "./settings";
-import { deviceFromNote, hasTag, hostnameFrom, NoteInput, pick } from "./parse";
-import { buildNetwork, Network } from "./network";
+import { deviceFromNote, hasTag, hostnameFrom, linkPath, linkText, NoteInput, pick } from "./parse";
+import { buildNetwork, CrossLink, Network, Site } from "./network";
+import { crossIssues, findSites, inSiteFolder, linkSites, networksRoot, siteOf, SiteNet } from "./sites";
 import { segmentFromNote } from "./parse";
 import { applyPortConfig, applyPortHardware, portConfigToFrontmatter, portGroupsToFrontmatter, PortHardware, PortSetup } from "./ports";
-import { Device, DeviceStatus, Segment } from "./types";
+import { Device, DeviceStatus, Issue, Segment } from "./types";
 
 /** What the "new device" dialog collects. Everything but the name is optional. */
 export interface NewDeviceFields {
@@ -47,7 +48,7 @@ export interface NewSegmentFields {
  * anywhere. Writes go through `processFrontMatter`, so the body of a note is never rewritten.
  */
 export class LanStore {
-  private cached: Network | null = null;
+  private cached: { sites: SiteNet[]; links: CrossLink[]; cross: Map<string, Issue[]> } | null = null;
 
   constructor(private app: App, private settings: BrewinLanSettings) {}
 
@@ -57,8 +58,29 @@ export class LanStore {
 
   /** Whether `path` was a device or segment when last read — so a note that stops being one still refreshes. */
   knows(path: string): boolean {
-    const net = this.cached;
-    return !!net && (net.byPath.has(path) || net.segments.some((s) => s.path === path));
+    return !!this.cached?.sites.some(({ net }) => net.byPath.has(path) || net.segments.some((s) => s.path === path));
+  }
+
+  /** The folder the networks live in ("" when the devices folder is at the top of the vault). */
+  root(): string {
+    return networksRoot(this.settings);
+  }
+
+  /** Every folder under the networks folder — where another network would be. Only our own folders are walked. */
+  private folders(): string[] {
+    const root = this.root();
+    const top = root ? this.app.vault.getAbstractFileByPath(root) : null;
+    if (!(top instanceof TFolder)) return [];
+    const out: string[] = [];
+    const walk = (f: TFolder): void => {
+      for (const c of f.children) {
+        if (!(c instanceof TFolder)) continue;
+        out.push(c.path);
+        walk(c);
+      }
+    };
+    walk(top);
+    return out;
   }
 
   private tagsOf(fm: Record<string, unknown>, cache: CachedMetadata | null): string[] {
@@ -68,11 +90,6 @@ export class LanStore {
     else if (typeof raw === "string") raw.split(/[,\s]+/).forEach((t) => t && tags.add(t));
     cache?.tags?.forEach((t) => tags.add(t.tag));
     return [...tags];
-  }
-
-  private inFolder(path: string, folder: string): boolean {
-    const root = folder.replace(/\/+$/, "");
-    return root !== "" && (path === root + ".md" || path.startsWith(root + "/"));
   }
 
   private notes(): { file: TFile; input: NoteInput; tags: string[] }[] {
@@ -89,25 +106,25 @@ export class LanStore {
     return out;
   }
 
-  private readDevices(notes: { input: NoteInput; tags: string[] }[]): Device[] {
+  private readDevices(notes: { input: NoteInput; tags: string[] }[], sites: Site[]): Device[] {
     const devices: Device[] = [];
     for (const { input, tags } of notes) {
       const tagged = hasTag(tags, this.settings.deviceTag);
       // A note sitting in the devices folder counts even untagged — but only if it looks like a
       // device, so the folder's own hub note doesn't turn into a mystery box on the diagram.
       const looksLikeOne = pick(input.frontmatter, "ip", "ipv4", "mac", "device", "interfaces") !== undefined;
-      if (!tagged && !(this.inFolder(input.path, this.settings.devicesFolder) && looksLikeOne)) continue;
+      if (!tagged && !(inSiteFolder(input.path, sites, "devicesFolder") && looksLikeOne)) continue;
       devices.push(deviceFromNote(input, this.settings.deviceTypes));
     }
     return devices.sort((a, b) => a.title.localeCompare(b.title));
   }
 
-  private readSegments(notes: { input: NoteInput; tags: string[] }[]): Segment[] {
+  private readSegments(notes: { input: NoteInput; tags: string[] }[], sites: Site[]): Segment[] {
     const segments: Segment[] = [];
     for (const { input, tags } of notes) {
       const tagged = hasTag(tags, this.settings.segmentTag);
       const looksLikeOne = pick(input.frontmatter, "cidr", "subnet", "network") !== undefined;
-      if (!tagged && !(this.inFolder(input.path, this.settings.segmentsFolder) && looksLikeOne)) continue;
+      if (!tagged && !(inSiteFolder(input.path, sites, "segmentsFolder") && looksLikeOne)) continue;
       segments.push(segmentFromNote(input));
     }
     // VLANs in numeric order, untagged subnets after them — the order the bands and tabs read in.
@@ -119,13 +136,62 @@ export class LanStore {
     });
   }
 
-  /** The whole network, read in one pass over the vault and kept until `invalidate`. */
-  network(): Network {
+  /** Every network, read in one pass over the vault and kept until `invalidate`. The main one is first. */
+  private all(): { sites: SiteNet[]; links: CrossLink[]; cross: Map<string, Issue[]> } {
     if (!this.cached) {
+      const sites = findSites(this.settings, this.folders());
       const notes = this.notes();
-      this.cached = buildNetwork(this.readDevices(notes), this.readSegments(notes));
+      const devices = this.readDevices(notes, sites);
+      const segments = this.readSegments(notes, sites);
+      const list: SiteNet[] = sites.map((site) => ({
+        site,
+        net: buildNetwork(
+          devices.filter((d) => siteOf(d.path, sites) === site),
+          segments.filter((s) => s.path !== null && siteOf(s.path, sites) === site),
+          site
+        ),
+      }));
+      const links = linkSites(list);
+      this.cached = { sites: list, links, cross: crossIssues(list, links) };
     }
     return this.cached;
+  }
+
+  sites(): SiteNet[] {
+    return this.all().sites;
+  }
+
+  /** Every link between two networks. */
+  links(): CrossLink[] {
+    return this.all().links;
+  }
+
+  /** The issues only visible across networks, for one network. */
+  crossIssuesFor(siteId: string): Issue[] {
+    return this.all().cross.get(siteId) ?? [];
+  }
+
+  /** One network by id; the main one when the id is unknown (a deleted folder) or not given. */
+  network(siteId?: string | null): Network {
+    const sites = this.sites();
+    return (siteId ? sites.find((s) => s.site.id === siteId) : undefined)?.net ?? sites[0].net;
+  }
+
+  /** A new network: its folder, devices and segments folders, and a hub note to link up to. */
+  async createSite(name: string): Promise<Site> {
+    const root = this.root();
+    const folder = normalizePath(root ? `${root}/${name}` : name);
+    const devicesName = this.settings.devicesFolder.replace(/\/+$/, "").split("/").pop() || "Devices";
+    const segmentsName = this.settings.segmentsFolder.replace(/\/+$/, "").split("/").pop() || "Segments";
+    await this.ensureFolder(`${folder}/${devicesName}`);
+    await this.ensureFolder(`${folder}/${segmentsName}`);
+    const hub = normalizePath(`${folder}/${name}.md`);
+    if (!this.app.vault.getAbstractFileByPath(hub)) {
+      const lines = ["---", `up: "[[${this.settings.hubNote}]]"`, `created: ${this.today()}`, `modified: ${this.today()}`, "---", "", `# ${name}`, "", `A network in Brewin LAN: devices in ${devicesName}/, VLANs and subnets in ${segmentsName}/.`, "", "## Notes", ""];
+      await this.created(hub, lines.join("\n"), `network ${name}`);
+    }
+    this.invalidate();
+    return this.sites().find((s) => s.site.folder === folder)?.site ?? this.sites()[0].site;
   }
 
   fileFor(path: string): TFile | null {
@@ -161,16 +227,22 @@ export class LanStore {
     return new Date().toISOString().slice(0, 10);
   }
 
-  async createDevice(fields: NewDeviceFields): Promise<TFile> {
-    await this.ensureFolder(this.settings.devicesFolder);
-    const path = this.uniquePath(this.settings.devicesFolder, fields.title);
-    const lines = ["---", `up: "[[${this.settings.hubNote}]]"`, "tags:", `  - ${this.settings.deviceTag}`, `device: ${fields.type}`, `status: ${fields.status}`];
+  /** Where a new note goes: the network's own folders and hub, or the main network's. */
+  private target(site?: Site): Site {
+    return site && site.devicesFolder ? site : this.sites()[0].site;
+  }
+
+  async createDevice(fields: NewDeviceFields, site?: Site): Promise<TFile> {
+    const at = this.target(site);
+    await this.ensureFolder(at.devicesFolder);
+    const path = this.uniquePath(at.devicesFolder, fields.title);
+    const lines = ["---", `up: "[[${at.hub}]]"`, "tags:", `  - ${this.settings.deviceTag}`, `device: ${fields.type}`, `status: ${fields.status}`];
     lines.push(`hostname: ${hostnameFrom(fields.title)}`);
     if (fields.ip) lines.push(`ip: ${fields.ip}${fields.prefix !== null ? "/" + fields.prefix : ""}`);
     if (fields.mac) lines.push(`mac: ${fields.mac}`);
     if (fields.vlan !== null) lines.push(`vlan: ${fields.vlan}`);
     if (fields.assign) lines.push(`assign: ${fields.assign}`);
-    if (fields.uplink) lines.push(`uplink: "[[${fields.uplink}]]"`);
+    if (fields.uplink) lines.push(`uplink: "${uplinkLink(fields.uplink)}"`);
     if (fields.uplinkPort !== null) lines.push(`uplink_port: ${fields.uplinkPort}`);
     if (fields.localPort !== null) lines.push(`local_port: ${fields.localPort}`);
     if (fields.ports !== null) lines.push(`ports: ${fields.ports}`);
@@ -180,10 +252,11 @@ export class LanStore {
     return this.created(path, lines.join("\n"), fields.title);
   }
 
-  async createSegment(fields: NewSegmentFields): Promise<TFile> {
-    await this.ensureFolder(this.settings.segmentsFolder);
-    const path = this.uniquePath(this.settings.segmentsFolder, fields.title);
-    const lines = ["---", `up: "[[${this.settings.hubNote}]]"`, "tags:", `  - ${this.settings.segmentTag}`];
+  async createSegment(fields: NewSegmentFields, site?: Site): Promise<TFile> {
+    const at = this.target(site);
+    await this.ensureFolder(at.segmentsFolder);
+    const path = this.uniquePath(at.segmentsFolder, fields.title);
+    const lines = ["---", `up: "[[${at.hub}]]"`, "tags:", `  - ${this.settings.segmentTag}`];
     if (fields.vlanId !== null) lines.push(`vlan: ${fields.vlanId}`);
     lines.push(`name: ${fields.title}`);
     if (fields.cidr) lines.push(`cidr: ${fields.cidr}`);
@@ -283,7 +356,8 @@ export class LanStore {
         delete fm.local_port;
         return;
       }
-      fm.uplink = `[[${uplinkTitle}]]`;
+      // A link that already names this device stays as it was written (alias, path and all).
+      if ((linkPath(fm.uplink) ?? linkText(fm.uplink)) !== uplinkTitle) fm.uplink = uplinkLink(uplinkTitle);
       if (port === null) delete fm.uplink_port;
       else fm.uplink_port = port;
       if (localPort === null) delete fm.local_port;
@@ -447,4 +521,10 @@ export class LanStore {
       }
     });
   }
+}
+
+/** A link to an uplink: `[[Router]]`, or with a path (another network) `[[Lab/Devices/Router|Router]]`, which reads as the name. */
+export function uplinkLink(target: string): string {
+  if (!target.includes("/")) return `[[${target}]]`;
+  return `[[${target}|${target.split("/").pop() ?? target}]]`;
 }

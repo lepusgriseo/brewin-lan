@@ -9,7 +9,7 @@
 
 import { hostsOthers, DeviceType } from "./deviceTypes";
 import { compareIps } from "./ip";
-import { Network, parentLinks, segmentKey } from "./network";
+import { externalPaths, Network, parentLinks, segmentKey } from "./network";
 import { Device, DeviceStatus, Segment } from "./types";
 
 export const INTERNET_ID = "::internet";
@@ -33,6 +33,9 @@ export interface TopoNode {
   /** Had an `uplink:` that pointed at nothing — drawn apart, and reported by the health check. */
   detached: boolean;
   device: Device | null;
+  /** A stub for a device in another network: the far end of a link out (`out`, drawn above), or a
+   *  device elsewhere that plugs into one here (`in`, drawn below). Tapping it opens that network. */
+  external?: { siteId: string; siteName: string; path: string; dir: "out" | "in" };
 }
 
 export interface TopoEdge {
@@ -47,6 +50,8 @@ export interface TopoEdge {
   trunk: boolean;
   /** This link closed a loop and was broken to lay the diagram out. */
   cycle: boolean;
+  /** A link to or from another network. */
+  external?: boolean;
 }
 
 export interface Bounds {
@@ -123,8 +128,58 @@ export function buildTopology(net: Network, opts: LayoutOptions): Topology {
   const devices = net.devices.filter((d) => opts.includeRetired || d.status !== "retired");
   if (devices.length === 0) return { nodes: [], edges: [], bounds: boundsOf([]), roots: [], bands: [] };
 
-  const rows = parentLinks(devices);
+  const rows = parentLinks(devices, externalPaths(net));
   const rowOf = new Map(rows.map((r) => [r.device.path, r]));
+  const shown = new Set(devices.map((d) => d.path));
+
+  // Links to other networks, as stubs: one per far device above, one per device elsewhere below.
+  interface Stub {
+    id: string;
+    title: string;
+    ext: NonNullable<TopoNode["external"]>;
+    /** The device here it hangs off. */
+    at: string;
+    port: number | null;
+    toPort: number | null;
+  }
+  const outStubs: Stub[] = net.external
+    .filter((l) => shown.has(l.from.device.path))
+    .map((l) => ({
+      id: `::out:${l.to.siteId}:${l.to.device.path}`,
+      title: l.to.device.title,
+      ext: { siteId: l.to.siteId, siteName: l.to.siteName, path: l.to.device.path, dir: "out" as const },
+      at: l.from.device.path,
+      port: l.port,
+      toPort: l.localPort,
+    }));
+  const inStubs: Stub[] = net.incoming
+    .filter((l) => shown.has(l.to.device.path) && (opts.includeRetired || l.from.device.status !== "retired"))
+    .map((l) => ({
+      id: `::in:${l.from.siteId}:${l.from.device.path}`,
+      title: l.from.device.title,
+      ext: { siteId: l.from.siteId, siteName: l.from.siteName, path: l.from.device.path, dir: "in" as const },
+      at: l.to.device.path,
+      port: l.port,
+      toPort: l.localPort,
+    }));
+  const stubNode = (s: Stub, depth: number, x: number, y: number): TopoNode => ({
+    id: s.id,
+    title: s.title,
+    type: "external",
+    status: "synthetic",
+    x,
+    y,
+    depth,
+    segment: null,
+    ip: null,
+    detached: false,
+    device: null,
+    external: s.ext,
+  });
+  const stubEdges: TopoEdge[] = [
+    ...outStubs.map((s) => ({ from: s.id, to: s.at, port: s.port, toPort: s.toPort, trunk: false, cycle: false, external: true })),
+    ...inStubs.map((s) => ({ from: s.at, to: s.id, port: s.port, toPort: s.toPort, trunk: false, cycle: false, external: true })),
+  ];
   // A cut link is still drawn — dashed, and labelled a loop — because hiding it would hide the bug.
   const cycles: TopoEdge[] = rows
     .filter((r) => r.cutParent !== null)
@@ -150,7 +205,7 @@ export function buildTopology(net: Network, opts: LayoutOptions): Topology {
     const trunk = row.port !== null && row.parent.portConfig.some((p) => p.port === row.port && p.mode === "trunk");
     edges.push({ from: row.parent.path, to: row.device.path, port: row.port, toPort: row.localPort, trunk, cycle: false });
   }
-  edges.push(...cycles);
+  edges.push(...cycles, ...stubEdges);
 
   const nodes: TopoNode[] = [];
   const roots = rows.filter((r) => !r.parent).map((r) => r.device);
@@ -170,6 +225,13 @@ export function buildTopology(net: Network, opts: LayoutOptions): Topology {
       band++;
     };
 
+    // Links to other networks get the top band, so what comes in from elsewhere reads first.
+    const stubs = [...outStubs.filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i), ...inStubs];
+    if (stubs.length) {
+      bands.push({ label: "Other networks", y: 0, segment: null });
+      stubs.forEach((s, i) => nodes.push(stubNode(s, 0, i * opts.nodeSpacing, 0)));
+      band++;
+    }
     placeBand("Infrastructure", null, spine);
     for (const segment of net.segments) {
       const key = segmentKey(segment);
@@ -197,28 +259,39 @@ export function buildTopology(net: Network, opts: LayoutOptions): Topology {
   }
 
   // ── Tidy tree ──────────────────────────────────────────────────────────────
-  const children = new Map<string, Device[]>();
+  // A child is a device here or, last in the row, a device elsewhere that plugs into it.
+  type Kid = { device: Device; stub: null } | { device: null; stub: Stub };
+  const children = new Map<string, Kid[]>();
   for (const row of rows) {
     if (!row.parent) continue;
     const list = children.get(row.parent.path) ?? [];
-    list.push(row.device);
+    list.push({ device: row.device, stub: null });
     children.set(row.parent.path, list);
   }
-  for (const list of children.values()) list.sort((a, b) => childOrder(a, b, opts.types));
+  for (const list of children.values()) list.sort((a, b) => childOrder(a.device as Device, b.device as Device, opts.types));
+  for (const s of inStubs) children.set(s.at, [...(children.get(s.at) ?? []), { device: null, stub: s }]);
 
-  const gateways = roots.filter((d) => isGateway(d, opts.types));
+  // A device whose uplink is in another network gets its line from there, not an internet cloud.
+  const linkedOut = new Set(outStubs.map((s) => s.at));
+  const gateways = roots.filter((d) => isGateway(d, opts.types) && !linkedOut.has(d.path));
   const showInternet = opts.showInternet && gateways.length > 0;
   const rootDepth = showInternet ? 1 : 0;
 
   let nextLeaf = 0;
   /** Post-order walk: a leaf takes the next column, a parent centres over its children. */
-  const place = (device: Device, depth: number): number => {
+  const place = (kid: Kid, depth: number): number => {
+    if (kid.stub) {
+      const x = nextLeaf++;
+      nodes.push(stubNode(kid.stub, depth, x * opts.nodeSpacing, depth * opts.levelSpacing));
+      return x;
+    }
+    const device = kid.device;
     const kids = children.get(device.path) ?? [];
     let x: number;
     if (kids.length === 0) {
       x = nextLeaf++;
     } else {
-      const xs = kids.map((kid) => place(kid, depth + 1));
+      const xs = kids.map((k) => place(k, depth + 1));
       x = (Math.min(...xs) + Math.max(...xs)) / 2;
     }
     nodes.push(node(device, depth, x * opts.nodeSpacing, depth * opts.levelSpacing));
@@ -228,7 +301,7 @@ export function buildTopology(net: Network, opts: LayoutOptions): Topology {
   const ordered = [...roots].sort((a, b) => childOrder(a, b, opts.types));
   const rootXs: number[] = [];
   for (const root of ordered) {
-    rootXs.push(place(root, rootDepth));
+    rootXs.push(place({ device: root, stub: null }, rootDepth));
     nextLeaf += 1; // a column of air between one root's subtree and the next
   }
 
@@ -249,6 +322,17 @@ export function buildTopology(net: Network, opts: LayoutOptions): Topology {
       device: null,
     });
     for (const gateway of gateways) edges.push({ from: INTERNET_ID, to: gateway.path, port: null, toPort: null, trunk: false, cycle: false });
+  }
+
+  // The far ends of links out, one row above the devices that name them (shared when several do).
+  const placedOut = new Map<string, Stub[]>();
+  for (const s of outStubs) placedOut.set(s.id, [...(placedOut.get(s.id) ?? []), s]);
+  for (const [, group] of placedOut) {
+    const under = nodes.filter((n) => group.some((s) => s.at === n.id));
+    if (!under.length) continue;
+    const xs = under.map((n) => n.x);
+    const depth = Math.min(...under.map((n) => n.depth)) - 1;
+    nodes.push(stubNode(group[0], depth, (Math.min(...xs) + Math.max(...xs)) / 2, depth * opts.levelSpacing));
   }
 
   // Drawn parents before children, which is also a sensible tab order.

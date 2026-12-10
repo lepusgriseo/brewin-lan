@@ -38,8 +38,8 @@ export function diagramSvg(host: HTMLElement, ctx: ViewContext, topo: Topology, 
       font: style.getPropertyValue("--font-interface").trim() || style.fontFamily || "sans-serif",
     },
     colour: (s) => resolve(ctx.colourOf(s)),
-    icon: (type, id) => iconMarkup(id === INTERNET_ID ? "cloud" : typeIcon(type, ctx.settings.deviceTypes)),
-    title: `${ctx.settings.hubNote} · ${mode === "vlan" ? "by VLAN" : "tree"} · ${new Date().toISOString().slice(0, 10)}`,
+    icon: (type, id) => iconMarkup(id === INTERNET_ID ? "cloud" : type === "external" ? "network" : typeIcon(type, ctx.settings.deviceTypes)),
+    title: `${ctx.sites.length > 1 ? ctx.net.site.name : ctx.settings.hubNote} · ${mode === "vlan" ? "by VLAN" : "tree"} · ${new Date().toISOString().slice(0, 10)}`,
     nodeSpacing: ctx.settings.nodeSpacing,
   });
   return svg;
@@ -71,7 +71,8 @@ async function toPng(svg: string): Promise<ArrayBuffer> {
 export async function saveDiagram(host: HTMLElement, ctx: ViewContext, topo: Topology, mode: string, format: "svg" | "png"): Promise<string | null> {
   try {
     const svg = diagramSvg(host, ctx, topo, mode);
-    const folder = ctx.settings.devicesFolder.split("/").slice(0, -1).join("/") || ctx.settings.devicesFolder;
+    // Beside the network's own devices folder, so each network keeps its own exports.
+    const folder = ctx.net.site.folder || ctx.settings.devicesFolder.split("/").slice(0, -1).join("/") || ctx.settings.devicesFolder;
     const path = `${folder}/Topology (${mode === "vlan" ? "by VLAN" : "tree"}).${format}`;
     const vault = ctx.app.vault;
     const existing = ctx.store.fileFor(path);

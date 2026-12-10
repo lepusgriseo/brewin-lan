@@ -19,7 +19,7 @@ export function renderAddresses(root: HTMLElement, ctx: ViewContext, state: Addr
     empty.createDiv({ text: "No VLANs or subnets defined yet." });
     empty
       .createEl("button", { text: "＋ Define one", cls: "mod-cta" })
-      .addEventListener("click", () => new SegmentModal(ctx.app, ctx.store, () => ctx.refresh()).open());
+      .addEventListener("click", () => new SegmentModal(ctx.app, ctx.store, () => ctx.refresh(), ctx.net.site).open());
     return;
   }
 
@@ -124,7 +124,7 @@ export function renderAddresses(root: HTMLElement, ctx: ViewContext, state: Addr
       row.createSpan({ cls: "brewin-lan-mono brewin-lan-k", text: p.iface.ip as string });
       row.createSpan({ cls: "brewin-lan-link", text: `${p.device.title} (${p.iface.name})` }).addEventListener("click", () => ctx.open(p.device.path));
     }
-    box.createEl("button", { text: "＋ Define the missing subnet" }).addEventListener("click", () => new SegmentModal(ctx.app, ctx.store, () => ctx.refresh()).open());
+    box.createEl("button", { text: "＋ Define the missing subnet" }).addEventListener("click", () => new SegmentModal(ctx.app, ctx.store, () => ctx.refresh(), ctx.net.site).open());
   }
 }
 

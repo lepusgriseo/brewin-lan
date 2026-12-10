@@ -83,9 +83,9 @@ export class BrewinLanSettingTab extends PluginSettingTab {
         "the plugin — it reads frontmatter, and writes it back when you assign an address or a port."),
       this.text("Device tag", "A note with this tag is a device. Nested tags count, so Network/Device/Static works too.", "deviceTag", "Network/Device"),
       this.text("Segment tag", "A note with this tag is a VLAN or a plain subnet.", "segmentTag", "Network/VLAN"),
-      this.text("Devices folder", "Where new device notes are created. Notes already here count as devices if they carry an ip, mac or device field, tag or no tag.", "devicesFolder"),
-      this.text("Segments folder", "Where new VLAN/subnet notes are created.", "segmentsFolder"),
-      this.text("Hub note", "What new notes point `up:` at.", "hubNote"),
+      this.text("Devices folder", "Where the main network's device notes go. Notes already here count as devices if they carry an ip, mac or device field, tag or no tag. Its parent folder holds the networks: any folder in it with its own folder of this name (Lab/Devices) is another network.", "devicesFolder"),
+      this.text("Segments folder", "Where the main network's VLAN and subnet notes go. Another network's are in its own folder of this name.", "segmentsFolder"),
+      this.text("Hub note", "What the main network's new notes point `up:` at, and the main network's name. Another network's notes point at its own note (Lab/Lab).", "hubNote"),
     ];
 
     const diagram: Defs = [
@@ -148,6 +148,7 @@ export class BrewinLanSettingTab extends PluginSettingTab {
       ]),
       feature("importOn", "📋 Import", "New device notes from a pasted DHCP lease list or nmap scan.", "The import item in the ＋ menu, and its command.", []),
       feature("changeLogOn", "📝 Change log", "A dated line in a device's note for each change made here.", "Changes made from the views are appended to the note's changes: list. Off, nothing new is logged; what's there stays.", []),
+      feature("calculatorOn", "🧮 Subnet calculator", "IPv4 and IPv6: network, range, hosts, splitting and sizing.", "The Calculator tab and its command. It only reads; nothing is written to the notes.", []),
     ];
     return [group("General", general), group("Features", features)];
   }

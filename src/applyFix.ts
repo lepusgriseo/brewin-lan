@@ -18,7 +18,7 @@ export async function applyFix(ctx: ViewContext, fix: Fix): Promise<void> {
     }
     case "clear-local-port": {
       const d = net.byPath.get(fix.path);
-      if (d) await store.setUplink(d, d.uplink, d.uplinkPort, null);
+      if (d) await store.setUplink(d, d.uplinkPath ?? d.uplink, d.uplinkPort, null);
       break;
     }
     case "drop-rule": {
@@ -44,7 +44,7 @@ export async function applyFix(ctx: ViewContext, fix: Fix): Promise<void> {
         ports: null,
         managed: null,
         location: "",
-      });
+      }, ctx.net.site);
       break;
   }
   new Notice(`Done: ${fix.label}.`);

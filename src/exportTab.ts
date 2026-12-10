@@ -74,7 +74,8 @@ export function renderExport(root: HTMLElement, ctx: ViewContext, state: ExportS
 
 /** Writes the export into a note beside the device notes, so it is versioned with everything else. */
 async function save(ctx: ViewContext, state: ExportState, text: string): Promise<void> {
-  const folder = ctx.settings.devicesFolder.split("/").slice(0, -1).join("/") || ctx.settings.devicesFolder;
+  // Beside the network's own devices folder, so each network keeps its own exports.
+  const folder = ctx.net.site.folder || ctx.settings.devicesFolder.split("/").slice(0, -1).join("/") || ctx.settings.devicesFolder;
   const name = EXPORT_LABELS[state.format].replace(/[^A-Za-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   const path = `${folder}/Export — ${name}.md`;
   const table = state.format === "markdown" || state.format === "cables";
@@ -86,7 +87,7 @@ async function save(ctx: ViewContext, state: ExportState, text: string): Promise
       : ["```" + fence, text.trimEnd(), "```"].join("\n");
   const content = [
     "---",
-    `up: "[[${ctx.settings.hubNote}]]"`,
+    `up: "[[${ctx.net.site.hub || ctx.settings.hubNote}]]"`,
     "tags:",
     "  - Network/Export",
     `generated: ${generated}`,

@@ -43,12 +43,13 @@ export interface BrewinLanSettings {
   rulesOn: boolean;
   importOn: boolean;
   changeLogOn: boolean;
+  calculatorOn: boolean;
 
   settingsVersion: number;
 }
 
-export type FeatureSwitch = "powerOn" | "exportsOn" | "healthOn" | "rulesOn" | "importOn" | "changeLogOn";
-export const FEATURE_SWITCHES: FeatureSwitch[] = ["powerOn", "exportsOn", "healthOn", "rulesOn", "importOn", "changeLogOn"];
+export type FeatureSwitch = "powerOn" | "exportsOn" | "healthOn" | "rulesOn" | "importOn" | "changeLogOn" | "calculatorOn";
+export const FEATURE_SWITCHES: FeatureSwitch[] = ["powerOn", "exportsOn", "healthOn", "rulesOn", "importOn", "changeLogOn", "calculatorOn"];
 
 export const SETTINGS_VERSION = 1;
 
@@ -77,6 +78,7 @@ export const DEFAULT_SETTINGS: BrewinLanSettings = {
   rulesOn: true,
   importOn: true,
   changeLogOn: true,
+  calculatorOn: true,
   settingsVersion: SETTINGS_VERSION,
 };
 

@@ -14,7 +14,7 @@
 //
 // Pure — no Obsidian imports.
 
-import { parentLinks, Network } from "./network";
+import { externalPaths, parentLinks, Network } from "./network";
 import { resolvePort } from "./ports";
 import { Device } from "./types";
 
@@ -129,7 +129,7 @@ export interface PoeLoad {
  * there is no second place to record what is plugged into what.
  */
 export function poeSupplies(net: Network, includeRetired = false): PoeSupply[] {
-  const links = parentLinks(net.devices);
+  const links = parentLinks(net.devices, externalPaths(net));
   const parentOf = new Map(links.map((l) => [l.device.path, l]));
 
   const supplies: PoeSupply[] = [];

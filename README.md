@@ -58,6 +58,24 @@ Nothing is stored in the plugin. Every note works with it switched off.
   but never over a note you've edited by hand since.
 - **Bulk edit** — tick devices in the Devices tab and move them to a segment (each gets its own new
   address where the old one doesn't fit), onto another uplink, or to a status.
+- **Subnet calculator** — IPv4 and IPv6. Type `192.168.1.77/26`, `10.1.0.0 255.255.0.0`, a Cisco
+  wildcard (`0.0.255.255`) or `2001:db8::1/48` and it answers as you type: network, mask and
+  wildcard, broadcast, first and last host, usable hosts (a /31 link keeps both, RFC 3021), what kind
+  of address it is (private, CGNAT, link-local, ULA, documentation…), the reverse DNS zone, IPv6
+  written short and in full, and how many /64s an IPv6 prefix holds. IPv4 shows the address and mask
+  in binary with the prefix marked. It splits a subnet into equal smaller ones, works out the
+  smallest subnet for so many hosts, and says which of your VLANs an address falls in; your subnets
+  are one tap away. Tap any value to copy it. It only reads.
+- **Several networks, linked** — a home network, a lab, a parents' house, an office: each is a
+  folder with its own `Devices` and `Segments`, its own diagram, addresses and checks. The network
+  picker at the left of the toolbar switches between them, opens one in a tab of its own (to look at
+  two side by side), or starts a new one. A device uplinks into another network with a link that
+  carries the path — `uplink: "[[Lab/Devices/Router|Router]]"`, picked under *Other networks* in the
+  device window — and both diagrams show the far end as a dashed stub you tap to go there. *All
+  networks* draws a box per network and a line per link (cards on a phone). Health also checks
+  across linked networks: overlapping subnets (they can't be routed between without NAT) and a MAC
+  that turns up in two networks. Search covers every network, and the calculator says which
+  network's VLAN holds an address.
 - **On a phone** — pinch and fit, and a device's *neighbourhood*: its uplinks to the top of the tree
   and what plugs into it, nothing else. The New device window offers the uplinks on the chosen
   segment first, each with its free ports as chips.
@@ -70,6 +88,14 @@ It is a documentation tool that happens to be able to check its own documentatio
 A device is any note tagged `Network/Device` (anywhere in the vault — the tag is the marker, the
 folder is only where new ones are created). A note inside the devices folder also counts if it
 carries an `ip`, `mac` or `device` field.
+
+**Networks are folders.** The devices folder's parent (say `Network/`) holds the main network,
+named after the hub note. Any folder in it with its own folder named like the devices or segments
+folder is another network: `Network/Lab/Devices/…` makes *Lab*, whose notes point `up:` at
+`Network/Lab/Lab.md`. A note belongs to the nearest network folder above it; a tagged note filed
+elsewhere belongs to the main one. Because it's folders, every device that syncs the vault sees the
+same networks. An uplink is looked for in the device's own network first and then in the others; one
+written with a path only ever means that note.
 
 ```yaml
 ---
@@ -200,7 +226,7 @@ power (`error`), one device over the per-port limit (`warn`), and a PoE load wit
 
 ## Views, commands, settings
 
-One view with seven tabs (topology, devices, addresses, rules, power, health, export), on the
+One view with eight tabs (topology, devices, addresses, rules, power, health, export, calculator), on the
 `network` ribbon icon. One toolbar row: the tabs, ↶ to undo (only when there's something to undo),
 🔍 to search, and a ＋ for a new device or VLAN, or an import. The tree / VLAN-bands switch and *save
 as an image* sit with the topology's zoom buttons, and a selected device's profile has ✎ to edit it
@@ -208,7 +234,8 @@ and ◎ for its neighbourhood; each gap on the Health tab has *Edit* too, and th
 one. Ctrl/Cmd+Z in the view undoes (not while you're typing). On a phone the device list and a
 device's interfaces become cards rather than tables off the right edge. Commands: *Open LAN*, *New
 device*, *New VLAN or subnet*, *Import devices from a scan or lease list*, *Search the network*,
-*Save the diagram as PNG / SVG*, *Undo the last edit made from the LAN views*, *Check the network*,
+*Save the diagram as PNG / SVG*, *Undo the last edit made from the LAN views*, *Check the network* (every network),
+*Open the subnet calculator*, *New network*, *Open a network in a new tab*, *Show all networks*,
 and *Mark this note as a device* for a note you already keep elsewhere.
 
 The network is read once — one pass over the vault — and kept until a device or segment note
@@ -218,7 +245,8 @@ Settings are pages. **General:** the two marker tags, the two folders and the hu
 and spacing, whether to draw the internet, whether retired kit counts; and the device-type list —
 each type an id, a label, a [Lucide](https://lucide.dev) icon name, and whether other devices can
 plug into it. **Features**, each with its switch on top of its page: health checks, power and PoE
-(with the unit rate), rules, exports (with the local domain), import, and the change log. Off hides
+(with the unit rate), rules, exports (with the local domain), import, the change log, and the subnet
+calculator. Off hides
 the feature's tab, buttons, commands and checks; what it wrote stays in the notes.
 
 ## Vault access

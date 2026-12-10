@@ -107,6 +107,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
     line.addClass("brewin-lan-edge");
     if (edge.trunk) line.addClass("is-trunk");
     if (edge.cycle) line.addClass("is-cycle");
+    if (edge.external) line.addClass("is-external");
     if (dimmed(a) && dimmed(b)) line.addClass("is-dimmed");
     // The link takes the colour of the segment at the far end, which is what makes a VLAN's reach
     // visible along the spine.
@@ -152,7 +153,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
 
     const badge = el.createDiv({ cls: "brewin-lan-node-icon" });
     badge.style.setProperty("--node-colour", ctx.colourOf(node.segment));
-    setIcon(badge, node.id === INTERNET_ID ? "cloud" : typeIcon(node.type, ctx.settings.deviceTypes));
+    setIcon(badge, node.id === INTERNET_ID ? "cloud" : node.external ? (node.external.dir === "out" ? "log-out" : "log-in") : typeIcon(node.type, ctx.settings.deviceTypes));
 
     const problems = node.device ? ctx.issuesFor(node.device.path) : [];
     const worst = problems.some((p) => p.severity === "error") ? "error" : problems.some((p) => p.severity === "warn") ? "warn" : null;
@@ -161,6 +162,30 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
     const label = el.createDiv({ cls: "brewin-lan-node-label" });
     label.createDiv({ cls: "brewin-lan-node-title", text: node.title });
     if (node.ip) label.createDiv({ cls: "brewin-lan-node-ip", text: node.ip });
+
+    if (node.external) {
+      // A device in another network: says which, and opens it there.
+      const ext = node.external;
+      el.addClass("is-external");
+      label.createDiv({ cls: "brewin-lan-node-ip brewin-lan-node-site", text: `${ext.dir === "out" ? "↗" : "↙"} ${ext.siteName}` });
+      const what = ext.dir === "out" ? `${node.title} in ${ext.siteName}, the uplink from this network` : `${node.title} in ${ext.siteName}, which plugs in here`;
+      el.setAttr("aria-label", `${what}. Open ${ext.siteName}.`);
+      el.setAttr("title", `${what}\nTap to open ${ext.siteName}`);
+      el.setAttr("role", "button");
+      el.tabIndex = 0;
+      const go = (e: Event): void => {
+        e.stopPropagation();
+        ctx.openSite(ext.siteId, ext.path);
+      };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", (e: KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          go(e);
+        }
+      });
+      continue;
+    }
 
     const detail = [typeLabel(node.type, ctx.settings.deviceTypes), node.ip ?? "no address", node.segment ? segmentLabel(node.segment) : "no segment"];
     el.setAttr("aria-label", `${node.title} — ${detail.join(" · ")}`);

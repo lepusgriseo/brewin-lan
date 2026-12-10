@@ -95,3 +95,27 @@ export function hitDetail(h: Hit): string {
   const ip = h.device.ifaces.find((i) => i.ip)?.ip;
   return h.field === "name" ? [h.device.type, ip].filter(Boolean).join(" · ") : `${h.field}: ${h.match}`;
 }
+
+/** A hit and the network it's in. */
+export interface SiteHit {
+  hit: Hit;
+  siteId: string;
+  siteName: string;
+  /** In the network being looked at. */
+  here: boolean;
+}
+
+/**
+ * The same search over every network. The one being looked at wins a tie, so with a single
+ * network nothing changes; a hit elsewhere says which network it's in.
+ */
+export function searchSites(sites: { site: { id: string; name: string }; net: Network }[], currentId: string, query: string, limit = 30): SiteHit[] {
+  const all: SiteHit[] = [];
+  for (const s of sites) {
+    const here = s.site.id === currentId;
+    for (const hit of searchNetwork(s.net, query, limit)) all.push({ hit, siteId: s.site.id, siteName: s.site.name, here });
+  }
+  return all
+    .sort((a, b) => b.hit.score + (b.here ? 0.5 : 0) - (a.hit.score + (a.here ? 0.5 : 0)) || hitTitle(a.hit).localeCompare(hitTitle(b.hit), undefined, { numeric: true }))
+    .slice(0, limit);
+}

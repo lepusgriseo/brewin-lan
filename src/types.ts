@@ -107,6 +107,9 @@ export interface Device {
   ifaces: Iface[];
   /** Raw link text of the device this one plugs into — resolved against titles later. */
   uplink: string | null;
+  /** The link's folder path when it was written with one (`[[Lab/Devices/Router]]` → `Lab/Devices/Router`),
+   *  else null. A path says exactly which note is meant, so it decides between two networks' Routers. */
+  uplinkPath: string | null;
   /**
    * The **far** end of that link: which port on the uplink device.
    *

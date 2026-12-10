@@ -1,19 +1,20 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import { hostRange, intToIp, parseCidr, parseRange } from "./ip";
 import { LanStore, NewSegmentFields } from "./lanStore";
+import type { Site } from "./network";
 
 /** Create a VLAN or a plain subnet. The gateway and pool are offered, not imposed. */
 export class SegmentModal extends Modal {
   private fields: NewSegmentFields = { title: "", vlanId: null, cidr: "", gateway: "", pool: "", purpose: "" };
 
-  constructor(app: App, private store: LanStore, private onDone: () => void) {
+  constructor(app: App, private store: LanStore, private onDone: () => void, private site?: Site) {
     super(app);
   }
 
   onOpen(): void {
     const { contentEl } = this;
     contentEl.addClass("brewin-lan-modal");
-    contentEl.createEl("h3", { text: "New VLAN or subnet" });
+    contentEl.createEl("h3", { text: this.site && !this.site.main ? `New VLAN or subnet in ${this.site.name}` : "New VLAN or subnet" });
 
     const name = contentEl.createEl("input", { type: "text", cls: "brewin-lan-modal-title", placeholder: "Name (e.g. IoT, Guest, Home LAN)" });
     name.addEventListener("input", () => (this.fields.title = name.value));
@@ -84,7 +85,7 @@ export class SegmentModal extends Modal {
       new Notice(`"${this.fields.pool}" is not an address range.`);
       return;
     }
-    await this.store.createSegment({ ...this.fields, title });
+    await this.store.createSegment({ ...this.fields, title }, this.site);
     new Notice(`Segment created: ${title}`);
     this.onDone();
     this.close();
