@@ -32,6 +32,17 @@ export class BrewinLanSettingTab extends PluginSettingTab {
     );
   }
 
+  private free(name: string, desc: string, key: "businessName" | "preparedBy" | "businessLogo" | "reportFooter", placeholder: string): SettingDefinition {
+    return settingRow(name, desc, (s) =>
+      s.addText((t) =>
+        t.setPlaceholder(placeholder).setValue(this.plugin.settings[key]).onChange(async (v) => {
+          this.plugin.settings[key] = v.trim();
+          await this.plugin.saveSettings();
+        })
+      )
+    );
+  }
+
   private slider(name: string, desc: string, key: "nodeSpacing" | "levelSpacing", min: number, max: number): SettingDefinition {
     return settingRow(name, desc, (r) =>
       r.addSlider((s) =>
@@ -145,6 +156,13 @@ export class BrewinLanSettingTab extends PluginSettingTab {
       feature("rulesOn", "🛡 Rules", "What may talk to what, segment by segment.", "The Rules tab and the check for rules naming no segment. Off, allow: and deny: stay in the segment notes.", []),
       feature("exportsOn", "📤 Exports", "dnsmasq, hosts, tables, the cable schedule and the diagram as an image.", "The Export tab, the diagram's image button and the save commands.", [
         this.text("Local domain", "Names are qualified with this in the hosts and dnsmasq exports.", "lanDomain", "home.arpa"),
+      ]),
+      feature("reportsOn", "📄 Customer reports", "A printable document of a network: diagram, addresses, devices, ports, cables.", "The Report tab and its command. Off, the notes and any reports already made stay as they are.", [
+        this.free("Business name", "Printed on the cover and in the prepared-by line.", "businessName", "Quay IT"),
+        this.free("Prepared by", "Your name, as the report's author.", "preparedBy", ""),
+        this.free("Logo", "A vault path to an image, such as Assets/logo.png. Left empty, the cover has no logo.", "businessLogo", "Assets/logo.png"),
+        this.free("Footer line", "A line at the end of the report, such as confidentiality wording.", "reportFooter", "Confidential: prepared for the customer named above"),
+        note("Which sections a report has is chosen in the Report tab, and remembered. Credentials are never printed."),
       ]),
       feature("importOn", "📋 Import", "New device notes from a pasted DHCP lease list or nmap scan.", "The import item in the ＋ menu, and its command.", []),
       feature("changeLogOn", "📝 Change log", "A dated line in a device's note for each change made here.", "Changes made from the views are appended to the note's changes: list. Off, nothing new is logged; what's there stays.", []),

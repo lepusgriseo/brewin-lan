@@ -7,6 +7,7 @@
 // that would mean rewriting the user's notes to suit the code, which is backwards. Anything not
 // understood is kept in `note` rather than dropped.
 
+import { secretKeys } from "./customer";
 import { parseChanges } from "./changelog";
 import { DeviceType, normaliseTypeId } from "./deviceTypes";
 import { isIpv6, normaliseMac, parseAddress, parseCidr, parseRange } from "./ip";
@@ -451,6 +452,12 @@ export function deviceFromNote(note: NoteInput, types: DeviceType[]): Device {
     type: rawType ? normaliseTypeId(rawType, types) : "other",
     status: statusOf(asString(pick(fm, "status", "state"))),
     location: asString(pick(fm, "location", "room", "site")),
+    make: asString(pick(fm, "make", "manufacturer", "brand", "vendor")),
+    model: asString(pick(fm, "model", "model number", "model no")),
+    serial: asString(pick(fm, "serial", "serial number", "serial no", "s/n")),
+    firmware: asString(pick(fm, "firmware", "firmware version", "os version")),
+    warranty: asString(pick(fm, "warranty", "warranty end", "warranty until", "warranty expires")),
+    secretKeys: secretKeys(fm),
     ifaces,
     uplink: linkText(pick(fm, "uplink", "connectedto", "parent", "upstream")),
     uplinkPath: linkPath(pick(fm, "uplink", "connectedto", "parent", "upstream")),

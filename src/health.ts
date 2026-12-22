@@ -51,6 +51,11 @@ export function findIssues(net: Network, opts: HealthOptions): Issue[] {
     return { kind: "address", path, cidr: `${free}/${segment.cidr.prefix}`, label: `Move ${title} to ${free}` };
   };
 
+  // A password in a device note is copied into every backup and every report's source.
+  for (const d of net.devices) {
+    if (d.secretKeys.length) add("warn", "secret-in-note", `${d.title} has ${d.secretKeys.map((k) => `"${k}"`).join(", ")} in its note. Keep credentials in a password manager: reports leave them out, but backups and syncs don't.`, d.path);
+  }
+
   // ── Address clashes ────────────────────────────────────────────────────────
   const byIp = new Map<number, typeof live>();
   for (const p of live) {

@@ -19,3 +19,17 @@ test("issues shown follow the switches", () => {
   assert.deepEqual(shownIssues(all, { ...on, powerOn: false, rulesOn: false }).map((i) => i.code), ["duplicate-ip"]);
   assert.deepEqual(shownIssues(all, { ...on, healthOn: false }), []);
 });
+
+test("report settings: defaults, and a hand-edited data.json can't break them", () => {
+  const d = migrateSettings({});
+  assert.equal(d.reportsOn, true);
+  assert.equal(d.reportSections.addressPlan, true);
+  assert.equal(d.reportSections.findings, false);
+  const odd = migrateSettings({ reportsOn: "no", businessName: 7, reportSections: { findings: true, bogus: true, summary: "yes" } });
+  assert.equal(odd.reportsOn, true);
+  assert.equal(odd.businessName, "");
+  assert.equal(odd.reportSections.findings, true);
+  assert.equal(odd.reportSections.summary, true, "a non-boolean falls back to the default");
+  assert.ok(!("bogus" in odd.reportSections));
+});
+

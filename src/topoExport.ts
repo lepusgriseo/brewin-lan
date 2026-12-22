@@ -25,11 +25,19 @@ function iconMarkup(name: string): string | null {
   return el ? el.innerHTML : null;
 }
 
-export function diagramSvg(host: HTMLElement, ctx: ViewContext, topo: Topology, mode: string): string {
+/** Black on white, whatever the theme: a diagram that is going on paper. */
+const PRINT_PALETTE = { background: "#ffffff", text: "#1a1a1a", muted: "#555555", card: "#f3f3f3", border: "#c8c8c8" };
+
+/** The folder a network's saved exports and reports go in. */
+export function exportFolder(ctx: ViewContext): string {
+  return ctx.net.site.folder || ctx.settings.devicesFolder.split("/").slice(0, -1).join("/") || ctx.settings.devicesFolder;
+}
+
+export function diagramSvg(host: HTMLElement, ctx: ViewContext, topo: Topology, mode: string, print = false): string {
   const resolve = resolver(host);
   const style = getComputedStyle(host);
   const svg = topologySvg(topo, {
-    palette: {
+    palette: print ? { ...PRINT_PALETTE, font: "sans-serif" } : {
       background: resolve("var(--background-primary)"),
       text: resolve("var(--text-normal)"),
       muted: resolve("var(--text-muted)"),
@@ -68,12 +76,19 @@ async function toPng(svg: string): Promise<ArrayBuffer> {
 }
 
 /** Saves the diagram beside the export notes as `Topology (tree).svg` or `.png`, replacing the last one. */
-export async function saveDiagram(host: HTMLElement, ctx: ViewContext, topo: Topology, mode: string, format: "svg" | "png"): Promise<string | null> {
+export async function saveDiagram(
+  host: HTMLElement,
+  ctx: ViewContext,
+  topo: Topology,
+  mode: string,
+  format: "svg" | "png",
+  opts: { print?: boolean; name?: string; quiet?: boolean } = {}
+): Promise<string | null> {
   try {
-    const svg = diagramSvg(host, ctx, topo, mode);
+    const svg = diagramSvg(host, ctx, topo, mode, opts.print);
     // Beside the network's own devices folder, so each network keeps its own exports.
-    const folder = ctx.net.site.folder || ctx.settings.devicesFolder.split("/").slice(0, -1).join("/") || ctx.settings.devicesFolder;
-    const path = `${folder}/Topology (${mode === "vlan" ? "by VLAN" : "tree"}).${format}`;
+    const folder = exportFolder(ctx);
+    const path = `${folder}/${opts.name ?? `Topology (${mode === "vlan" ? "by VLAN" : "tree"})`}.${format}`;
     const vault = ctx.app.vault;
     const existing = ctx.store.fileFor(path);
     if (format === "svg") {
@@ -84,7 +99,7 @@ export async function saveDiagram(host: HTMLElement, ctx: ViewContext, topo: Top
       if (existing) await vault.modifyBinary(existing, png);
       else await vault.createBinary(path, png);
     }
-    new Notice(`Saved to ${path}`);
+    if (!opts.quiet) new Notice(`Saved to ${path}`);
     return path;
   } catch (e) {
     new Notice(e instanceof Error ? e.message : "Couldn't save the diagram.");

@@ -14,6 +14,7 @@ import { DEFAULT_HEALTH, HealthState, renderHealth } from "./healthTab";
 import { renderRules } from "./rulesTab";
 import { renderPower } from "./powerTab";
 import { renderExport, ExportState } from "./exportTab";
+import { renderReport, ReportState } from "./reportTab";
 import { renderCalculator, CalcState, EMPTY_CALC } from "./calculatorTab";
 import { NewSiteModal, renderOverview } from "./sitesTab";
 import { colourFor, ViewContext } from "./viewContext";
@@ -23,7 +24,7 @@ import { Network, segmentKey } from "./network";
 
 export const LAN_VIEW_TYPE = "brewin-lan";
 
-export type Tab = "topology" | "devices" | "addresses" | "rules" | "power" | "health" | "export" | "calculator" | "overview";
+export type Tab = "topology" | "devices" | "addresses" | "rules" | "power" | "health" | "export" | "report" | "calculator" | "overview";
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "topology", label: "Topology", icon: "git-fork" },
@@ -33,6 +34,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "power", label: "Power", icon: "zap" },
   { id: "health", label: "Health", icon: "stethoscope" },
   { id: "export", label: "Export", icon: "file-down" },
+  { id: "report", label: "Report", icon: "file-text" },
   { id: "calculator", label: "Calculator", icon: "calculator" },
 ];
 
@@ -47,6 +49,7 @@ export class LanView extends ItemView {
   private addresses: AddressState = { segment: null };
   private health: HealthState = { ...DEFAULT_HEALTH };
   private exportState: ExportState;
+  private reportState: ReportState = { note: "" };
   private calc: CalcState = { ...EMPTY_CALC };
   /** The health check for the network last read — rerun only when the network is. */
   private checked: { net: Network; issues: Issue[] } | null = null;
@@ -208,6 +211,7 @@ export class LanView extends ItemView {
       },
       focus: (path: string) => this.focus(path),
       refresh: () => this.render(),
+      saveSettings: () => this.plugin.saveSettings(),
       colourOf: (segment: Segment | null) => colourFor(net, segment),
       issuesFor: (path: string) => byPath.get(path) ?? [],
       edit: (device: Device) =>
@@ -294,7 +298,7 @@ export class LanView extends ItemView {
     const tabs = toolbar.createDiv({ cls: "brewin-lan-tabs" });
     const counts = countBySeverity(ctx.issues);
     const s = this.plugin.settings;
-    const shown = TABS.filter((t) => (t.id !== "power" || s.powerOn) && (t.id !== "rules" || s.rulesOn) && (t.id !== "health" || s.healthOn) && (t.id !== "export" || s.exportsOn) && (t.id !== "calculator" || s.calculatorOn));
+    const shown = TABS.filter((t) => (t.id !== "power" || s.powerOn) && (t.id !== "rules" || s.rulesOn) && (t.id !== "health" || s.healthOn) && (t.id !== "export" || s.exportsOn) && (t.id !== "report" || s.reportsOn) && (t.id !== "calculator" || s.calculatorOn));
     if (this.tab === "overview" && ctx.sites.length < 2) this.tab = "topology";
     if (this.tab !== "overview" && !shown.some((t) => t.id === this.tab)) this.tab = "topology";
     for (const tab of shown) {
@@ -378,6 +382,9 @@ export class LanView extends ItemView {
         break;
       case "health":
         renderHealth(body, ctx, this.health, () => this.render());
+        break;
+      case "report":
+        renderReport(body, ctx, this.reportState);
         break;
       case "export":
         renderExport(body, ctx, this.exportState);

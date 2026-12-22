@@ -67,6 +67,16 @@ export default class BrewinLanPlugin extends Plugin {
       });
     }
     this.addCommand({
+      id: "make-report",
+      name: "Make a network report",
+      checkCallback: (checking) => {
+        if (!this.settings.reportsOn) return false;
+        if (checking) return true;
+        void this.activate().then(() => this.lastView()?.showTab("report"));
+        return true;
+      },
+    });
+    this.addCommand({
       id: "undo",
       name: "Undo the last edit made from the LAN views",
       callback: () => {

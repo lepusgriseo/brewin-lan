@@ -38,6 +38,8 @@ export function searchNetwork(net: Network, query: string, limit = 30): Hit[] {
       ...device.ifaces.map((i): [string, string | null] => ["address", i.ip]),
       ...device.services.map((s): [string, string | null] => ["service", s]),
       ["location", device.location],
+      ["serial", device.serial],
+      ["model", device.model],
       ["cable", device.cable],
       ["type", device.type],
     ];

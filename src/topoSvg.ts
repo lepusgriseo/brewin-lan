@@ -37,7 +37,8 @@ export function topologySvg(topo: Topology, o: SvgOptions): string {
   const bandMargin = topo.bands.length ? o.nodeSpacing * 0.8 + 20 : 0;
   const minX = topo.bounds.minX - PAD - bandMargin;
   const minY = topo.bounds.minY - PAD - 30;
-  const width = Math.max(240, topo.bounds.maxX - topo.bounds.minX + PAD * 2 + bandMargin);
+  // Wide enough for the title too: a three-device network is narrower than its own heading.
+  const width = Math.max(240, o.title.length * 8.4 + 40, topo.bounds.maxX - topo.bounds.minX + PAD * 2 + bandMargin);
   const height = Math.max(160, topo.bounds.maxY - topo.bounds.minY + PAD * 2 + 70);
   const out: string[] = [];
   out.push(

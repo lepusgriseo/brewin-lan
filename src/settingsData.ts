@@ -5,6 +5,8 @@
 import { DEFAULT_DEVICE_TYPES, DeviceType } from "./deviceTypes";
 import { LayoutMode } from "./topology";
 import { ExportFormat } from "./exports";
+import type { ReportSections } from "./report";
+import { DEFAULT_SECTIONS } from "./report";
 
 export interface BrewinLanSettings {
   /** Tag that marks a note as a device. A nested tag counts too. */
@@ -36,6 +38,14 @@ export interface BrewinLanSettings {
 
   deviceTypes: DeviceType[];
 
+  /** What a customer report says about you, and which sections it has by default. */
+  businessName: string;
+  /** Vault path of a logo image for the report's cover, or "". */
+  businessLogo: string;
+  preparedBy: string;
+  reportFooter: string;
+  reportSections: ReportSections;
+
   /** Feature switches: off hides the feature's tab, buttons, commands and checks; notes keep what it wrote. */
   powerOn: boolean;
   exportsOn: boolean;
@@ -44,12 +54,13 @@ export interface BrewinLanSettings {
   importOn: boolean;
   changeLogOn: boolean;
   calculatorOn: boolean;
+  reportsOn: boolean;
 
   settingsVersion: number;
 }
 
-export type FeatureSwitch = "powerOn" | "exportsOn" | "healthOn" | "rulesOn" | "importOn" | "changeLogOn" | "calculatorOn";
-export const FEATURE_SWITCHES: FeatureSwitch[] = ["powerOn", "exportsOn", "healthOn", "rulesOn", "importOn", "changeLogOn", "calculatorOn"];
+export type FeatureSwitch = "powerOn" | "exportsOn" | "healthOn" | "rulesOn" | "importOn" | "changeLogOn" | "calculatorOn" | "reportsOn";
+export const FEATURE_SWITCHES: FeatureSwitch[] = ["powerOn", "exportsOn", "healthOn", "rulesOn", "importOn", "changeLogOn", "calculatorOn", "reportsOn"];
 
 export const SETTINGS_VERSION = 1;
 
@@ -72,6 +83,11 @@ export const DEFAULT_SETTINGS: BrewinLanSettings = {
   pencePerKwh: 27,
   currencySymbol: "£",
   deviceTypes: DEFAULT_DEVICE_TYPES,
+  businessName: "",
+  businessLogo: "",
+  preparedBy: "",
+  reportFooter: "",
+  reportSections: { ...DEFAULT_SECTIONS },
   powerOn: true,
   exportsOn: true,
   healthOn: true,
@@ -79,6 +95,7 @@ export const DEFAULT_SETTINGS: BrewinLanSettings = {
   importOn: true,
   changeLogOn: true,
   calculatorOn: true,
+  reportsOn: true,
   settingsVersion: SETTINGS_VERSION,
 };
 
@@ -125,6 +142,11 @@ export function migrateSettings(raw: unknown): BrewinLanSettings {
   settings.deviceTag = String(settings.deviceTag || DEFAULT_SETTINGS.deviceTag).replace(/^#/, "");
   settings.segmentTag = String(settings.segmentTag || DEFAULT_SETTINGS.segmentTag).replace(/^#/, "");
   settings.lanDomain = String(settings.lanDomain || DEFAULT_SETTINGS.lanDomain).replace(/^\.+|\.+$/g, "");
+  for (const k of ["businessName", "businessLogo", "preparedBy", "reportFooter"] as const) settings[k] = typeof saved[k] === "string" ? saved[k].trim() : "";
+  // Only known sections, only true/false: a hand-edited or older data.json can't break the report.
+  const savedSections = (saved.reportSections ?? {}) as Record<string, unknown>;
+  settings.reportSections = { ...DEFAULT_SECTIONS };
+  for (const k of Object.keys(DEFAULT_SECTIONS) as (keyof ReportSections)[]) if (typeof savedSections[k] === "boolean") settings.reportSections[k] = savedSections[k];
   for (const k of FEATURE_SWITCHES) settings[k] = typeof saved[k] === "boolean" ? saved[k] : true;
   settings.settingsVersion = SETTINGS_VERSION;
   return settings;

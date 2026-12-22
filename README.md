@@ -29,6 +29,7 @@ It never touches the network: no scanning, no logging in to anything.
 **Get things in and out**
 - [**Import**](#import-and-export) a lease list or scan.
 - [**Export**](#import-and-export) dnsmasq, hosts, tables and diagrams.
+- [**Customer reports**](#customer-reports): one printable document of a network, for a customer.
 - [**Search, bulk edits, a change log and undo**](#finding-and-changing-things).
 
 ## Installing
@@ -214,6 +215,32 @@ Paste in what your router or a scan knows. Copy out config that matches your not
 
 </details>
 
+### Customer reports
+
+Make a document of a network to hand to the person it belongs to, as a note you can export to PDF.
+
+<details><summary>More</summary>
+
+- **Report tab → Make report** writes `Network Report.md` in the network's folder, replacing the last one, and
+  opens it. **Make report and export to PDF** then opens Obsidian's own Export to PDF (computers only: on a
+  phone, make the report and export it on a computer).
+- **What's in it:** a cover, a summary, the diagram in print colours, the address plan, devices with make, model,
+  serial, firmware and warranty, addresses and what each plugs into, a port map for each switch, the cable
+  schedule, routing and gateway redundancy, DHCP reservations and DNS names, PoE budgets, optional findings with
+  their suggested fixes, what changed since the last report, and a document-control table of revisions. Each
+  section has a tick; one with nothing in it is left out. Big sections start a new page.
+- **The customer** (name, site address, contact, internet provider, circuit ID, support hours) is kept as
+  properties on the network's own note, so it moves with the folder. Your business name, logo, prepared-by line and
+  footer are under *Settings → Customer reports*.
+- **Each report is a new revision:** r1, r2 and so on, recorded in the network's note under `reports:`. Add a line on
+  what changed and it appears in the document-control table.
+- **Credentials are never printed.** A property whose name looks like one (`password`, `secret`, `psk`, `token`,
+  `api key`) is left out, and the Health tab asks for it to be moved to a password manager.
+- **Customer data and backups:** a report holds a customer's addresses and devices. Keep customers in a vault of
+  their own (one folder each) rather than one that is synced or pushed somewhere public.
+
+</details>
+
 ### Finding and changing things
 
 <details><summary>More</summary>
@@ -266,6 +293,11 @@ ports: 8                # for anything others plug into
 poe_ports: [1, 2, 3]
 hostname: homepi
 location: Office
+make: Zyxel             # make, model, serial, firmware and warranty are for inventories and reports
+model: XGS1250-12
+serial: S212345678
+firmware: V1.00
+warranty: 2028-03-31
 ---
 ```
 
@@ -421,6 +453,7 @@ fhrp:
 - **Open:** LAN · the subnet calculator · a network in a new tab · Show all networks
 - **New:** device · VLAN or subnet · network · Mark this note as a device
 - **Work:** Search the network · Check the network · Import devices from a scan or lease list
+- **Report:** Make a network report
 - Save the diagram as SVG / PNG · Undo the last edit made from the LAN views
 
 </details>

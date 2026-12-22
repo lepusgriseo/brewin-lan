@@ -24,6 +24,8 @@ export interface ViewContext {
   focus(path: string): void;
   /** Rebuild everything from the vault. */
   refresh(): void;
+  /** Write the plugin's settings (per device). */
+  saveSettings(): Promise<void>;
   colourOf(segment: Segment | null): string;
   /** Issues attached to one note, for the profile panel and the table's warning dots. */
   issuesFor(path: string): Issue[];

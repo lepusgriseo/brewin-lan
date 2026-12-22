@@ -115,6 +115,15 @@ export interface Device {
   type: string;
   status: DeviceStatus;
   location: string | null;
+  /** What it is and where it stands, for an inventory: all optional, all as written. */
+  make: string | null;
+  model: string | null;
+  serial: string | null;
+  firmware: string | null;
+  /** Warranty end, as written (a date, or "lifetime"). */
+  warranty: string | null;
+  /** Note properties whose names look like credentials. Never printed; the Health tab asks for them to be moved. */
+  secretKeys: string[];
   ifaces: Iface[];
   /** Raw link text of the device this one plugs into — resolved against titles later. */
   uplink: string | null;

@@ -31,7 +31,15 @@ export interface NewDeviceFields {
   /** Managed / unmanaged / not recorded — only meaningful for the switch-shaped types. */
   managed: boolean | null;
   location: string;
+  make?: string;
+  model?: string;
+  serial?: string;
+  firmware?: string;
+  warranty?: string;
 }
+
+/** The inventory fields a device note can carry. */
+export type Hardware = { make: string; model: string; serial: string; firmware: string; warranty: string };
 
 export interface NewSegmentFields {
   title: string;
@@ -251,6 +259,10 @@ export class LanStore {
     if (fields.ports !== null) lines.push(`ports: ${fields.ports}`);
     if (fields.managed !== null) lines.push(`managed: ${fields.managed}`);
     if (fields.location) lines.push(`location: ${fields.location}`);
+    for (const key of ["make", "model", "serial", "firmware", "warranty"] as const) {
+      const v = fields[key]?.trim();
+      if (v) lines.push(`${key}: ${v}`);
+    }
     lines.push(`created: ${this.today()}`, `modified: ${this.today()}`, "---", "", `# ${fields.title}`, "", "## Notes", "");
     return this.created(path, lines.join("\n"), fields.title);
   }
@@ -394,6 +406,35 @@ export class LanStore {
       if (managed === null) delete fm.managed;
       else fm.managed = managed;
     });
+  }
+
+  async setLocation(device: Device, location: string): Promise<void> {
+    await this.edit(device.path, (fm) => {
+      const key = this.keyFor(fm, "location", ["location", "room", "site"]);
+      if (location) fm[key] = location;
+      else delete fm[key];
+    });
+  }
+
+  /** Make, model, serial, firmware and warranty end; an empty one is taken off the note. */
+  async setHardware(device: Device, hw: Hardware): Promise<void> {
+    const aliases: Record<keyof Hardware, string[]> = {
+      make: ["make", "manufacturer", "brand", "vendor"],
+      model: ["model", "model number", "model no"],
+      serial: ["serial", "serial number", "serial no", "s/n"],
+      firmware: ["firmware", "firmware version", "os version"],
+      warranty: ["warranty", "warranty end", "warranty until", "warranty expires"],
+    };
+    const same = (Object.keys(aliases) as (keyof Hardware)[]).every((k) => (hw[k].trim() || null) === device[k]);
+    if (same) return;
+    await this.edit(device.path, (fm) => {
+      for (const k of Object.keys(aliases) as (keyof Hardware)[]) {
+        const key = this.keyFor(fm, k, aliases[k]);
+        const v = hw[k].trim();
+        if (v) fm[key] = v;
+        else delete fm[key];
+      }
+    }, "hardware details edited");
   }
 
   async setType(device: Device, type: string): Promise<void> {

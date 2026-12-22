@@ -3,7 +3,7 @@ import { App, Modal, Notice, Setting } from "obsidian";
 import { DeviceType, hostsOthers, isManageable } from "./deviceTypes";
 import { normaliseMac, parseAddress } from "./ip";
 import { nextFreeIn, Network, pathMatches, segmentKey, segmentLabel } from "./network";
-import { LanStore, NewDeviceFields } from "./lanStore";
+import { Hardware, LanStore, NewDeviceFields } from "./lanStore";
 import { Device, DeviceStatus, Segment } from "./types";
 
 const STATUSES: DeviceStatus[] = ["active", "planned", "offline", "retired"];
@@ -50,6 +50,11 @@ export class DeviceModal extends Modal {
       ports: editing?.ports ?? null,
       managed: editing?.managed ?? null,
       location: editing?.location ?? "",
+      make: editing?.make ?? "",
+      model: editing?.model ?? "",
+      serial: editing?.serial ?? "",
+      firmware: editing?.firmware ?? "",
+      warranty: editing?.warranty ?? "",
     };
     this.run = { cable: editing?.cable ?? "", patch: editing?.patch ?? null, patchPort: editing?.patchPort ?? null };
   }
@@ -320,6 +325,21 @@ export class DeviceModal extends Modal {
 
     new Setting(contentEl).setName("Location").addText((t) => t.setValue(this.fields.location).onChange((v) => (this.fields.location = v.trim())));
 
+    // What a customer's inventory needs. All optional; a device without them is simply not described.
+    const hardware = contentEl.createEl("details", { cls: "brewin-lan-more" });
+    hardware.open = !!(this.fields.make || this.fields.model || this.fields.serial || this.fields.firmware || this.fields.warranty);
+    hardware.createEl("summary", { text: "Make, model and warranty" });
+    const hw: [keyof Hardware, string, string][] = [
+      ["make", "Make", "Zyxel"],
+      ["model", "Model", "XGS1250-12"],
+      ["serial", "Serial number", ""],
+      ["firmware", "Firmware", "V1.00"],
+      ["warranty", "Warranty ends", "2028-03-31"],
+    ];
+    for (const [key, name, example] of hw) {
+      new Setting(hardware).setName(name).addText((t) => t.setPlaceholder(example).setValue(this.fields[key] ?? "").onChange((v) => (this.fields[key] = v.trim())));
+    }
+
     const buttons = contentEl.createDiv({ cls: "brewin-lan-modal-buttons" });
     buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
     buttons.createEl("button", { text: this.editing ? "Save" : "Create device", cls: "mod-cta" }).addEventListener("click", () => void this.save());
@@ -358,6 +378,11 @@ export class DeviceModal extends Modal {
       await this.store.setAssignment(device, this.fields.assign);
       await this.store.setUplink(device, this.fields.uplink, this.fields.uplinkPort, this.fields.localPort);
       await this.store.setManaged(device, this.fields.managed);
+      await this.store.setLocation(device, this.fields.location);
+      await this.store.setHardware(device, {
+        make: this.fields.make ?? "", model: this.fields.model ?? "", serial: this.fields.serial ?? "",
+        firmware: this.fields.firmware ?? "", warranty: this.fields.warranty ?? "",
+      });
       if (this.run.cable !== (device.cable ?? "") || this.run.patch !== device.patch || this.run.patchPort !== device.patchPort) {
         await this.store.setRun(device, this.run);
       }

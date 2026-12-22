@@ -1120,3 +1120,25 @@ body.is-phone .brewin-lan-routes summary, body.is-phone .brewin-lan-trace summar
 body.is-phone .brewin-lan-issue-row { flex-direction: column; align-items: stretch; gap: 6px; }
 body.is-phone .brewin-lan-issue-row .brewin-lan-issue-actions { justify-content: flex-start; }
 .brewin-lan-trace-result { font-size: var(--font-ui-small); }
+
+/* ── Customer reports (1.12) ──────────────────────────────────────────────────── */
+.brewin-lan-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 12px; margin-bottom: 8px; }
+.brewin-lan-form-row { display: flex; flex-direction: column; gap: 3px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.brewin-lan-form-row input, .brewin-lan-wide { width: 100%; min-height: 32px; }
+.brewin-lan-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 12px; margin-bottom: 8px; }
+body.is-phone .brewin-lan-form-row input, body.is-phone .brewin-lan-wide { min-height: 44px; }
+
+/* The report note itself. It is handed to a customer, so it looks the same under any theme:
+   white page, plain type, tables that fit the page, no editor marks. The page breaks are written into the note itself. */
+body .markdown-rendered.brewin-lan-report { background: #fff; color: #1a1a1a; font-family: "Helvetica Neue", Arial, sans-serif; --background-primary: #fff; --text-normal: #1a1a1a; }
+body .markdown-rendered.brewin-lan-report :is(h1, h2, h3, h4) { color: #12355b; font-family: inherit; letter-spacing: 0; text-transform: none; }
+body .markdown-rendered.brewin-lan-report :is(h1, h2, h3, h4)::before { content: none; }
+body .markdown-rendered.brewin-lan-report .list-bullet::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #1a1a1a; }
+body .markdown-rendered.brewin-lan-report strong { color: inherit; }
+body .markdown-rendered.brewin-lan-report table { display: table; width: 100%; max-width: 100%; table-layout: auto; border-collapse: collapse; font-size: 8pt; overflow: visible; }
+body .markdown-rendered.brewin-lan-report :is(th, td) { padding: 2px 5px; border: 1px solid #bbb; background: transparent; color: #1a1a1a; font-family: inherit; font-size: inherit; overflow-wrap: anywhere; vertical-align: top; }
+body .markdown-rendered.brewin-lan-report th { background: #eef1f5; font-weight: 600; }
+body .markdown-rendered.brewin-lan-report thead { display: table-header-group; }
+body .markdown-rendered.brewin-lan-report tr { page-break-inside: avoid; }
+body .markdown-rendered.brewin-lan-report img { max-width: 100%; }
+body .markdown-rendered.brewin-lan-report .lan-footer { color: #555; font-size: 8pt; }

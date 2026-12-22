@@ -23,3 +23,10 @@ test("VLAN mode draws a band per segment", () => {
   const svg = topologySvg(topo, { palette: PALETTE, colour: () => "#0a7", icon: () => null, title: "x", nodeSpacing: 140 });
   for (const b of topo.bands) assert.ok(svg.includes(`>${b.label}</text>`), b.label);
 });
+
+test("the picture is at least as wide as its title, so a small network's heading isn't cut off", () => {
+  const topo = buildTopology(NET, opts("tree"));
+  const title = "A very long customer name · tree · 2026-12-18 · revision 12";
+  const svg = topologySvg(topo, { palette: PALETTE, colour: () => "#0a7", icon: () => null, title, nodeSpacing: 140 });
+  assert.ok(Number(/ width="([\d.]+)"/.exec(svg)?.[1]) >= title.length * 8);
+});
