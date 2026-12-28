@@ -1,4 +1,6 @@
+import { setIcon } from "obsidian";
 import { applyFix } from "./applyFix";
+import { moreBtn, MoreItem } from "./bar";
 import { asBuilt, isNewInPlan, LAYERS, layerOf, planDiff, plannedCount, verdict } from "./design";
 import { fhrpGroups } from "./fhrp";
 import { countBySeverity, findIssues, shownIssues } from "./health";
@@ -11,9 +13,9 @@ import { ViewContext } from "./viewContext";
 import { Issue } from "./types";
 
 const HEADINGS: Record<Issue["severity"], { title: string; blurb: string }> = {
-  error: { title: "Contradictions", blurb: "Two things that cannot both be true. On a healthy network this list is empty." },
-  warn: { title: "Disagreements", blurb: "The documentation argues with itself, or with the addressing plan." },
-  info: { title: "Gaps", blurb: "Not faults — things not written down yet, and what that costs you." },
+  error: { title: "Contradictions", blurb: "Two things that can't both be true." },
+  warn: { title: "Disagreements", blurb: "The notes argue with each other, or with the addressing plan." },
+  info: { title: "Gaps", blurb: "Not faults: things not written down yet." },
 };
 
 /** Kept by the view, so a vault change doesn't reset how the list is read. */
@@ -37,21 +39,20 @@ export function renderHealth(root: HTMLElement, ctx: ViewContext, state: HealthS
   const diff = planned ? planDiff(ctx.issues, builtIssues) : { added: [], cleared: [] };
   const net = withPlan || !planned ? ctx.net : built;
 
-  const counts = countBySeverity(issues);
-  const summary = root.createDiv({ cls: "brewin-lan-healthsummary" });
-  const tile = (severity: Issue["severity"], n: number): void => {
-    const box = summary.createDiv({ cls: `brewin-lan-healthtile is-${severity}` + (n === 0 ? " is-clear" : "") });
-    box.createDiv({ cls: "brewin-lan-fact-value", text: String(n) });
-    box.createDiv({ cls: "brewin-lan-fact-label", text: HEADINGS[severity].title.toLowerCase() });
-  };
-  tile("error", counts.error);
-  tile("warn", counts.warn);
-  tile("info", counts.info);
-
   const v = verdict(issues);
   const line = root.createDiv({ cls: "brewin-lan-verdict" + (v.ok ? " is-ok" : " is-bad") });
-  line.createSpan({ cls: "brewin-lan-verdict-mark", text: v.ok ? "✓" : "✗" });
+  setIcon(line.createSpan({ cls: "brewin-lan-verdict-mark" }), v.ok ? "circle-check" : "circle-x");
   line.createSpan({ text: v.text });
+  // How many of each, in one line: the lists below say what they are.
+  const counts = countBySeverity(issues);
+  const tally = root.createDiv({ cls: "brewin-lan-tally" });
+  for (const severity of ["error", "warn", "info"] as const) {
+    const n = counts[severity];
+    const word = HEADINGS[severity].title.toLowerCase();
+    const item = tally.createSpan({ cls: n ? "" : "brewin-lan-muted" });
+    item.createSpan({ cls: `brewin-lan-dot is-${n ? severity : "none"}` });
+    item.createSpan({ text: `${n} ${n === 1 ? word.replace(/s$/, "") : word}` });
+  }
   if (planned) {
     const added = diff.added.filter((i) => i.severity !== "info").length;
     const cleared = diff.cleared.filter((i) => i.severity !== "info").length;
@@ -92,7 +93,7 @@ export function renderHealth(root: HTMLElement, ctx: ViewContext, state: HealthS
   renderTrace(root, ctx, net, state, redraw);
 
   if (issues.length === 0) {
-    root.createDiv({ cls: "brewin-lan-empty", text: "Nothing to report — every address, VLAN, port and route agrees with every other." });
+    root.createDiv({ cls: "brewin-lan-empty", text: "Nothing to report: every address, VLAN, port and route agrees with every other." });
     return;
   }
 
@@ -140,21 +141,15 @@ function renderRow(section: HTMLElement, ctx: ViewContext, issue: Issue, showSev
   // Most gaps are a field to fill in on a device, so the editor is one tap away — not the note,
   // where the field has to be found and typed in YAML.
   const device = issue.path ? ctx.net.byPath.get(issue.path) : undefined;
+  const more: MoreItem[] = [];
   if (device) {
-    const edit = actions.createEl("button", { cls: "brewin-lan-chip" + (issue.fix ? "" : " is-cta"), text: "Edit" });
-    edit.addEventListener("click", () => ctx.edit(device));
-    const show = actions.createEl("button", { cls: "brewin-lan-chip", text: "Show" });
-    show.setAttr("aria-label", `Show ${device.title} on the diagram`);
-    show.addEventListener("click", () => ctx.focus(device.path));
+    if (issue.fix) more.push({ title: `Edit ${device.title}`, icon: "pencil", run: () => ctx.edit(device) });
+    else actions.createEl("button", { cls: "brewin-lan-chip", text: "Edit" }).addEventListener("click", () => ctx.edit(device));
+    more.push({ title: "Show on the map", icon: "locate-fixed", run: () => ctx.focus(device.path) });
   }
-  if (issue.path) {
-    const open = actions.createEl("button", { cls: "brewin-lan-chip", text: device ? "Note" : "Open" });
-    open.addEventListener("click", () => ctx.open(issue.path as string));
-  }
-  if (issue.otherPath && issue.otherPath !== issue.path) {
-    const other = actions.createEl("button", { cls: "brewin-lan-chip", text: "Other" });
-    other.addEventListener("click", () => ctx.open(issue.otherPath as string));
-  }
+  if (issue.path) more.push({ title: "Open the note", icon: "file-text", run: () => ctx.open(issue.path as string) });
+  if (issue.otherPath && issue.otherPath !== issue.path) more.push({ title: "Open the other note", icon: "files", run: () => ctx.open(issue.otherPath as string) });
+  if (more.length) moreBtn(actions, "More for this", () => more, "brewin-lan-icon-btn");
 }
 
 /** Pick a VLAN and a destination, and follow the routing tables hop by hop. */
@@ -212,7 +207,7 @@ function renderTrace(root: HTMLElement, ctx: ViewContext, net: Network, state: H
   for (const h of there.hops) list.createEl("li", { text: h.text });
   const good = there.end === "delivered" || (there.end === "leaves" && to.key === INTERNET);
   const bad = there.end === "no-route" || there.end === "loop" || (there.end === "leaves" && to.key !== INTERNET);
-  out.createDiv({ cls: "brewin-lan-verdict" + (good ? " is-ok" : bad ? " is-bad" : ""), text: `${good ? "✓ " : bad ? "✗ " : ""}${bad && there.end === "leaves" ? `${there.why.charAt(0).toUpperCase()}${there.why.slice(1)}.` : there.text}` });
+  out.createDiv({ cls: "brewin-lan-verdict" + (good ? " is-ok" : bad ? " is-bad" : ""), text: `${bad && there.end === "leaves" ? `${there.why.charAt(0).toUpperCase()}${there.why.slice(1)}.` : there.text}` });
 
   // And back, for a VLAN here.
   if (!to.segment || !good) return;
@@ -225,5 +220,5 @@ function renderTrace(root: HTMLElement, ctx: ViewContext, net: Network, state: H
   out.createDiv({ cls: "brewin-lan-k", text: `Replies, from ${back.title} to ${intToIp(home)} (${from.cidr ? formatCidr(from.cidr) : ""})` });
   const backList = out.createEl("ol", { cls: "brewin-lan-hops" });
   for (const h of r.hops) backList.createEl("li", { text: h.text });
-  out.createDiv({ cls: "brewin-lan-verdict" + (ok ? " is-ok" : unknown ? "" : " is-bad"), text: `${ok ? "✓ " : unknown ? "" : "✗ "}${r.end === "leaves" ? `${r.why.charAt(0).toUpperCase()}${r.why.slice(1)}.` : r.text}` });
+  out.createDiv({ cls: "brewin-lan-verdict" + (ok ? " is-ok" : unknown ? "" : " is-bad"), text: `${r.end === "leaves" ? `${r.why.charAt(0).toUpperCase()}${r.why.slice(1)}.` : r.text}` });
 }

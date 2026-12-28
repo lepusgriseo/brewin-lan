@@ -5,6 +5,7 @@ import { normaliseMac, parseAddress } from "./ip";
 import { nextFreeIn, Network, pathMatches, segmentKey, segmentLabel } from "./network";
 import { Hardware, LanStore, NewDeviceFields } from "./lanStore";
 import { Device, DeviceStatus, Segment } from "./types";
+import { dressWindow, windowFoot } from "./ui";
 
 const STATUSES: DeviceStatus[] = ["active", "planned", "offline", "retired"];
 
@@ -61,8 +62,8 @@ export class DeviceModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.addClass("brewin-lan-modal");
-    contentEl.createEl("h3", { text: this.editing ? `Edit ${this.editing.title}` : "New device" });
+    dressWindow(this);
+    this.titleEl.setText(this.editing ? `Edit ${this.editing.title}` : "New device");
 
     if (!this.editing) {
       const name = contentEl.createEl("input", { type: "text", cls: "brewin-lan-modal-title", placeholder: "Device name (e.g. Living room TV)" });
@@ -94,10 +95,10 @@ export class DeviceModal extends Modal {
 
     managedSetting = new Setting(contentEl)
       .setName("Managed?")
-      .setDesc("An unmanaged switch cannot tag a frame, so it cannot carry a VLAN — which is worth knowing before planning one.")
+      .setDesc("An unmanaged switch can't carry VLANs.")
       .addDropdown((d) =>
         d
-          .addOption("", "— not recorded —")
+          .addOption("", "Not recorded")
           .addOption("true", "Managed (web UI, CLI or SNMP)")
           .addOption("false", "Unmanaged")
           .setValue(this.fields.managed === null ? "" : String(this.fields.managed))
@@ -115,9 +116,9 @@ export class DeviceModal extends Modal {
     let ipInput: HTMLInputElement | null = null;
     new Setting(contentEl)
       .setName("Segment")
-      .setDesc("Which VLAN or subnet it lives on. Picking one offers the next free address.")
+      .setDesc("Picking one offers the next free address.")
       .addDropdown((d) => {
-        d.addOption("", "— none —");
+        d.addOption("", "None");
         this.net.segments.forEach((s) => {
           d.addOption(segmentKey(s), segmentLabel(s));
         });
@@ -138,7 +139,7 @@ export class DeviceModal extends Modal {
 
     new Setting(contentEl)
       .setName("IPv4 address")
-      .setDesc("With or without a prefix — the segment's is used when you leave it off.")
+      .setDesc("The prefix can be left off.")
       .addText((t) => {
         ipInput = t.inputEl;
         t.setPlaceholder("192.168.0.42").setValue(this.fields.ip).onChange((v) => (this.fields.ip = v.trim()));
@@ -164,10 +165,10 @@ export class DeviceModal extends Modal {
 
     new Setting(contentEl)
       .setName("Assignment")
-      .setDesc("Static addresses are kept out of the DHCP pool when suggesting one.")
+      .setDesc("How it gets its address.")
       .addDropdown((d) =>
         d
-          .addOption("", "— unspecified —")
+          .addOption("", "Unspecified")
           .addOption("static", "Static")
           .addOption("dhcp", "DHCP")
           .addOption("reserved", "DHCP reservation")
@@ -177,7 +178,7 @@ export class DeviceModal extends Modal {
 
     new Setting(contentEl)
       .setName("MAC")
-      .setDesc("Needed for a DHCP reservation, and for matching the device on the wire.")
+      .setDesc("Needed for a DHCP reservation.")
       .addText((t) => t.setPlaceholder("02:ab:cd:12:34:56").setValue(this.fields.mac).onChange((v) => (this.fields.mac = v.trim())));
 
     // ── Where it plugs in ────────────────────────────────────────────────────
@@ -195,7 +196,7 @@ export class DeviceModal extends Modal {
       if (!uplinkSelect) return;
       const current = this.fields.uplink ?? "";
       uplinkSelect.empty();
-      uplinkSelect.createEl("option", { value: "", text: "— none —" });
+      uplinkSelect.createEl("option", { value: "", text: "None" });
       const choices = uplinkChoices(this.net, this.segment, this.types, this.editing?.path ?? null);
       for (const c of choices) uplinkSelect.createEl("option", { value: c.device.title, text: choiceLabel(c) });
       // Kit in the other networks, by path: a VPN peer or the far end of a tunnel or WAN link.
@@ -255,7 +256,7 @@ export class DeviceModal extends Modal {
 
     new Setting(contentEl)
       .setName("Uplink")
-      .setDesc("The switch, router or AP it connects to — this is what draws the topology.")
+      .setDesc("What it connects to. This draws the map.")
       .addDropdown((d) => {
         uplinkSelect = d.selectEl;
         fillUplinks();
@@ -291,13 +292,13 @@ export class DeviceModal extends Modal {
     if (this.editing && (this.net.panels.length || this.run.cable || this.run.patch)) {
       new Setting(contentEl)
         .setName("Cable label")
-        .setDesc("What's written on the cable of this link, so the far end can be found.")
+        .setDesc("What's written on the cable.")
         .addText((t) => t.setPlaceholder("C-014").setValue(this.run.cable).onChange((v) => (this.run.cable = v)));
       new Setting(contentEl)
         .setName("Through a patch panel")
         .setDesc("Which panel, and which of its ports.")
         .addDropdown((d) => {
-          d.addOption("", "— direct —");
+          d.addOption("", "Direct");
           this.net.panels.forEach((p) => {
             d.addOption(p.title, p.title);
           });
@@ -314,7 +315,7 @@ export class DeviceModal extends Modal {
 
     portsSetting = new Setting(contentEl)
       .setName("Ports on this device")
-      .setDesc("How many things can plug into it.")
+      .setDesc("How many it has.")
       .addText((t) =>
         t
           .setPlaceholder("8")
@@ -340,9 +341,7 @@ export class DeviceModal extends Modal {
       new Setting(hardware).setName(name).addText((t) => t.setPlaceholder(example).setValue(this.fields[key] ?? "").onChange((v) => (this.fields[key] = v.trim())));
     }
 
-    const buttons = contentEl.createDiv({ cls: "brewin-lan-modal-buttons" });
-    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-    buttons.createEl("button", { text: this.editing ? "Save" : "Create device", cls: "mod-cta" }).addEventListener("click", () => void this.save());
+    windowFoot(this, this.editing ? "Save" : "Create device", () => void this.save());
   }
 
   private addressText(): string {

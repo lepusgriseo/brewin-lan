@@ -48,7 +48,7 @@ function renderSupplies(root: HTMLElement, ctx: ViewContext, supplies: ReturnTyp
 
   section.createDiv({
     cls: "brewin-lan-section-blurb",
-    text: "Budget is metered at the switch, not at the device — an 802.3bt class 6 camera receives 51 W but reserves 60 W, the difference being lost in the cable. These bars show the reserved figure, which is the one that runs out.",
+    text: "What each switch has set aside. That is a little more than the devices receive: some is lost in the cable.",
   });
 
   for (const supply of supplies) {
@@ -86,7 +86,7 @@ function renderSupplies(root: HTMLElement, ctx: ViewContext, supplies: ReturnTyp
       });
     }
     if (supply.unknownCount) {
-      facts.createSpan({ cls: "brewin-lan-warnline", text: `${supply.unknownCount} load${supply.unknownCount === 1 ? "" : "s"} unrecorded — this is an understatement` });
+      facts.createSpan({ cls: "brewin-lan-warnline", text: `${supply.unknownCount} load${supply.unknownCount === 1 ? "" : "s"} unrecorded, so this is an understatement` });
     }
 
     if (!supply.loads.length) {
@@ -124,36 +124,37 @@ function renderRunningCost(root: HTMLElement, ctx: ViewContext, total: ReturnTyp
     box.createDiv({ cls: "brewin-lan-fact-value", text: value });
     box.createDiv({ cls: "brewin-lan-fact-label", text: label });
   };
-  fact(formatWatts(total.totalWatts), "continuous");
-  fact(formatKwh(total.kwhPerDay), "per day");
-  fact(formatKwh(total.kwhPerYear), "per year");
-  fact(formatMoney(total.costPerYear, symbol), "per year");
+  fact(formatMoney(total.costPerYear, symbol), "a year");
+  fact(formatWatts(total.totalWatts), "non-stop");
+  fact(formatKwh(total.kwhPerDay), "a day");
+  fact(formatKwh(total.kwhPerYear), "a year");
 
   const split = section.createDiv({ cls: "brewin-lan-section-blurb" });
   split.setText(
     `${formatWatts(total.mainsWatts)} drawn from the mains across ${total.countedDevices} device${total.countedDevices === 1 ? "" : "s"}, plus ${formatWatts(
       total.poeWatts
-    )} handed out over Ethernet. A meter at the wall reads both together, which is why a switch's own watts: should exclude the PoE it supplies.`
+    )} over Ethernet. Leave the PoE it supplies out of a switch's own figure.`
   );
 
   if (total.estimatedDevices) {
     section.createDiv({
       cls: "brewin-lan-warnline",
-      text: `${formatWatts(total.estimatedWatts)} of that is estimated rather than measured, across ${total.estimatedDevices} device${
+      text: `${formatWatts(total.estimatedWatts)} of that is estimated, across ${total.estimatedDevices} device${
         total.estimatedDevices === 1 ? "" : "s"
-      }. Log a meter reading against them and the figure stops being a guess.`,
+      }.`,
     });
   }
 
   if (total.unknownDevices.length) {
     const warn = section.createDiv({ cls: "brewin-lan-warnline" });
     warn.setText(
-      `${total.unknownDevices.length} device${total.unknownDevices.length === 1 ? " has" : "s have"} no wattage recorded, so every figure above is a floor rather than a total: `
+      `${total.unknownDevices.length} device${total.unknownDevices.length === 1 ? " has" : "s have"} no wattage recorded, so the true figures are higher: `
     );
-    for (const device of total.unknownDevices) {
+    total.unknownDevices.forEach((device, n) => {
+      if (n) warn.appendText(", ");
       const link = warn.createSpan({ cls: "brewin-lan-link", text: device.title });
       link.addEventListener("click", () => ctx.open(device.path));
-    }
+    });
   }
 }
 
@@ -165,10 +166,10 @@ function renderDevices(root: HTMLElement, ctx: ViewContext): void {
   head.createSpan({ cls: "brewin-lan-section-title", text: "Devices" });
 
   const devices = ctx.net.devices.filter((d) => ctx.settings.includeRetired || d.status !== "retired");
-  // Wider than a phone: it scrolls sideways inside its own box rather than pushing the page.
-  const table = section.createDiv({ cls: "brewin-lan-table-scroll" }).createEl("table", { cls: "brewin-lan-table" });
+  // On a phone each row folds onto two lines (styles.css).
+  const table = section.createDiv({ cls: "brewin-lan-table-scroll" }).createEl("table", { cls: "brewin-lan-table brewin-lan-power-table" });
   const hrow = table.createEl("thead").createEl("tr");
-  for (const label of ["Device", "Draw", "Where the figure came from", "Measured", ""]) hrow.createEl("th", { text: label });
+  for (const label of ["Device", "Draw", "From", "Measured", ""]) hrow.createEl("th", { text: label });
 
   const body = table.createEl("tbody");
   for (const device of devices.sort(byDrawDescending)) {
@@ -184,7 +185,7 @@ function renderDevices(root: HTMLElement, ctx: ViewContext): void {
 
     row.createEl("td", { text: formatWatts(draw.watts) });
     row.createEl("td", { cls: "brewin-lan-muted", text: SOURCE_LABEL[draw.source] });
-    row.createEl("td", { cls: "brewin-lan-muted", text: device.power.measuredOn ?? "—" });
+    row.createEl("td", { cls: "brewin-lan-muted", text: device.power.measuredOn ?? "" });
 
     const actions = row.createEl("td");
     const log = actions.createEl("button", { cls: "brewin-lan-chip", text: "Log reading" });

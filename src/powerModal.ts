@@ -1,3 +1,4 @@
+import { dressWindow, windowFoot } from "./ui";
 import { App, Modal, Notice, Setting } from "obsidian";
 import { LanStore } from "./lanStore";
 import { isPd, POE_CLASSES, poeDraw } from "./power";
@@ -19,16 +20,16 @@ export class PowerReadingModal extends Modal {
   }
 
   onOpen(): void {
-    this.titleEl.setText(`Power reading — ${this.device.title}`);
+    this.titleEl.setText(`Power reading: ${this.device.title}`);
     const { contentEl } = this;
-    contentEl.addClass("brewin-lan-modal");
+    dressWindow(this);
 
     const pd = isPd(this.device);
     contentEl.createEl("p", {
       cls: "brewin-lan-muted",
       text: pd
-        ? "This device takes PoE, so the reading is written to poe_watts: — the figure its switch's budget is charged."
-        : "Written to watts_measured:, and dated in a Power log section in the note.",
+        ? "It takes PoE, so this counts against its switch's budget."
+        : "Saved on the note, with the date.",
     });
 
     if (pd) {
@@ -54,19 +55,14 @@ export class PowerReadingModal extends Modal {
 
     new Setting(contentEl)
       .setName("Note")
-      .setDesc("Optional — “idle”, “under load”, “with the camera streaming”.")
+      .setDesc("Such as idle, or under load.")
       .addText((t) =>
         t.onChange((v) => {
           this.note = v;
         })
       );
 
-    new Setting(contentEl).addButton((b) =>
-      b
-        .setButtonText("Log it")
-        .setCta()
-        .onClick(() => void this.save())
-    );
+    windowFoot(this, "Log it", () => void this.save());
   }
 
   private async save(): Promise<void> {

@@ -30,33 +30,7 @@ export function renderReport(root: HTMLElement, ctx: ViewContext, state: ReportS
     });
   }
 
-  root.createEl("h4", { text: "Customer" });
-  const form = root.createDiv({ cls: "brewin-lan-form" });
-  for (const field of CUSTOMER_KEYS) {
-    const row = form.createEl("label", { cls: "brewin-lan-form-row" });
-    row.createSpan({ text: field.label });
-    const input = row.createEl("input", { type: "text", placeholder: field.example });
-    input.value = customer[field.key];
-    // On leaving the field, not on every key: each save is a write to the network's note.
-    input.addEventListener("change", () => void saveCustomerField(ctx, field.key, input.value));
-  }
-
-  root.createEl("h4", { text: "Sections" });
-  const picks = root.createDiv({ cls: "brewin-lan-sections" });
-  const sections = ctx.settings.reportSections;
-  for (const key of Object.keys(SECTION_LABELS) as (keyof ReportSections)[]) {
-    const label = picks.createEl("label", { cls: "brewin-lan-check" });
-    const box = label.createEl("input", { type: "checkbox" });
-    box.checked = sections[key];
-    label.createSpan({ text: SECTION_LABELS[key] });
-    box.addEventListener("change", () => {
-      sections[key] = box.checked;
-      void ctx.saveSettings();
-    });
-  }
-
-  root.createEl("h4", { text: "What changed this time" });
-  const note = root.createEl("input", { type: "text", cls: "brewin-lan-wide", placeholder: "Added the new switch (shown in the document-control table)" });
+  const note = root.createEl("input", { type: "text", cls: "brewin-lan-wide", placeholder: "What changed this time, e.g. added the new switch", attr: { "aria-label": "What changed this time" } });
   note.value = state.note;
   note.addEventListener("input", () => (state.note = note.value));
 
@@ -74,8 +48,37 @@ export function renderReport(root: HTMLElement, ctx: ViewContext, state: ReportS
   };
   actions.createEl("button", { text: "Make report", cls: "mod-cta" }).addEventListener("click", () => void make(false));
   if (Platform.isDesktopApp) {
-    actions.createEl("button", { text: "Make report and export to PDF" }).addEventListener("click", () => void make(true));
+    actions.createEl("button", { text: "Make it and export to PDF" }).addEventListener("click", () => void make(true));
   } else {
-    actions.createSpan({ cls: "brewin-lan-muted", text: "Exporting to PDF needs Obsidian on a computer. Open the report there." });
+    actions.createSpan({ cls: "brewin-lan-muted", text: "PDF needs Obsidian on a computer." });
+  }
+
+  root.createDiv({ cls: "brewin-lan-section-title brewin-lan-gap", text: "Who it's for" });
+  const form = root.createDiv({ cls: "brewin-lan-form" });
+  for (const field of CUSTOMER_KEYS) {
+    const row = form.createEl("label", { cls: "brewin-lan-form-row" });
+    row.createSpan({ text: field.label });
+    const input = row.createEl("input", { type: "text", placeholder: field.example });
+    input.value = customer[field.key];
+    // On leaving the field, not on every key: each save is a write to the network's note.
+    input.addEventListener("change", () => void saveCustomerField(ctx, field.key, input.value));
+  }
+
+  const all = Object.keys(SECTION_LABELS).length;
+  const on = (): string => `Sections · ${Object.values(ctx.settings.reportSections).filter(Boolean).length} of ${all}`;
+  const foldout = root.createEl("details", { cls: "brewin-lan-trace" });
+  const summary = foldout.createEl("summary", { text: on() });
+  const picks = foldout.createDiv({ cls: "brewin-lan-sections" });
+  const sections = ctx.settings.reportSections;
+  for (const key of Object.keys(SECTION_LABELS) as (keyof ReportSections)[]) {
+    const label = picks.createEl("label", { cls: "brewin-lan-check" });
+    const box = label.createEl("input", { type: "checkbox" });
+    box.checked = sections[key];
+    label.createSpan({ text: SECTION_LABELS[key] });
+    box.addEventListener("change", () => {
+      sections[key] = box.checked;
+      summary.setText(on());
+      void ctx.saveSettings();
+    });
   }
 }

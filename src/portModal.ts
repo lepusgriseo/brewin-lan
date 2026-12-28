@@ -23,6 +23,7 @@ import {
   protocolFrom,
 } from "./switching";
 import { Device } from "./types";
+import { dressWindow, windowFoot } from "./ui";
 
 const OTHER = "__other__";
 
@@ -126,12 +127,12 @@ export class PortModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.addClass("brewin-lan-modal");
-    contentEl.createEl("h3", { text: `Ports on ${this.device.title}` });
+    dressWindow(this);
+    this.titleEl.setText(`Ports on ${this.device.title}`);
 
     new Setting(contentEl)
       .setName("Ports")
-      .setDesc("One port, a range like 1-8, or a list like 1,3,5. Everything below applies to all of them.")
+      .setDesc("9, 1-8 or 1,3,5. Everything below applies to all of them.")
       .addText((t) =>
         t.setValue(formatPortList(this.ports)).onChange((v) => {
           this.ports = parsePortList(v);
@@ -142,9 +143,7 @@ export class PortModal extends Modal {
     this.drawConfig(contentEl);
     this.drawChannel(contentEl);
 
-    const buttons = contentEl.createDiv({ cls: "brewin-lan-modal-buttons" });
-    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-    buttons.createEl("button", { text: "Save", cls: "mod-cta" }).addEventListener("click", () => void this.save());
+    windowFoot(this, "Save", () => void this.save());
   }
 
   // ── Hardware ─────────────────────────────────────────────────────────────────
@@ -152,7 +151,7 @@ export class PortModal extends Modal {
   private drawHardware(el: HTMLElement): void {
     el.createEl("h4", { text: "Hardware" });
 
-    const connector = new Setting(el).setName("Connector").setDesc("The socket: a jack, a module cage, a fibre connector, or a cable in a cage.");
+    const connector = new Setting(el).setName("Connector").setDesc("The socket.");
     const otherConnector = new Setting(el).setName("Connector, as written").addText((t) =>
       t.setPlaceholder("e.g. SFP+").setValue(this.connector).onChange((v) => {
         this.connector = v.trim();
@@ -163,8 +162,8 @@ export class PortModal extends Modal {
     otherConnector.settingEl.addClass("brewin-lan-hidden");
     const select = groupedSelect(
       connector,
-      "— not recorded —",
-      CONNECTOR_GROUPS.map((g) => ({ label: g.label, choices: CONNECTORS.filter((c) => c.kind === g.kind).map((c) => ({ value: c.id, text: `${c.id} — ${c.hint}` })) })),
+      "Not recorded",
+      CONNECTOR_GROUPS.map((g) => ({ label: g.label, choices: CONNECTORS.filter((c) => c.kind === g.kind).map((c) => ({ value: c.id, text: `${c.id}: ${c.hint}` })) })),
       findConnector(this.connector)?.id ?? this.connector,
       true
     );
@@ -190,9 +189,9 @@ export class PortModal extends Modal {
 
     new Setting(el)
       .setName("Presentation")
-      .setDesc("Electrical or optical. Set by the standard when there is one; an SFP cage is read as optical unless it holds a copper module or a DAC.")
+      .setDesc("Set by the standard when there is one.")
       .addDropdown((d) => {
-        d.addOption("", "— not recorded —")
+        d.addOption("", "Not recorded")
           .addOption("copper", "Electrical (copper)")
           .addOption("fibre", "Optical (fibre)")
           .setValue(this.medium ?? "")
@@ -204,7 +203,7 @@ export class PortModal extends Modal {
       .setName("PoE")
       .addDropdown((d) =>
         d
-          .addOption("", "— not recorded —")
+          .addOption("", "Not recorded")
           .addOption("true", "Supplies power")
           .addOption("false", "No power")
           .setValue(this.poe === null ? "" : String(this.poe))
@@ -234,9 +233,9 @@ export class PortModal extends Modal {
     other.settingEl.addClass("brewin-lan-hidden");
     const groups = standardsFor(this.connector || null).map((g) => ({
       label: formatSpeed(g.speed),
-      choices: g.standards.map((s) => ({ value: s.name, text: `${s.name} — ${s.note}${s.ieee ? "" : " (not IEEE)"}` })),
+      choices: g.standards.map((s) => ({ value: s.name, text: `${s.name}: ${s.note}${s.ieee ? "" : " (not IEEE)"}` })),
     }));
-    const select = groupedSelect(row, "— not recorded —", groups, findStandard(this.standard)?.name ?? this.standard, true);
+    const select = groupedSelect(row, "Not recorded", groups, findStandard(this.standard)?.name ?? this.standard, true);
     select.setAttr("aria-label", "Standard");
     select.addEventListener("change", () => {
       if (select.value === OTHER) {
@@ -269,7 +268,7 @@ export class PortModal extends Modal {
     const { usual, every } = speedChoices(this.connector || null, this.standard || null);
     const row = new Setting(slot)
       .setName("Capable speeds")
-      .setDesc("What the port can negotiate. Copper falls back down the BASE-T ladder (10G copper also does 1G and 100M), so the top speed alone is usually enough; optics run only at what they say.");
+      .setDesc("For copper the top speed is usually enough.");
     const other = new Setting(slot).setName("Speeds, as written").addText((t) =>
       t.setPlaceholder("1/2.5/5/10G").setValue(this.speeds).onChange((v) => (this.speeds = v.trim()))
     );
@@ -279,7 +278,7 @@ export class PortModal extends Modal {
     const std = findStandard(this.standard);
     const select = groupedSelect(
       row,
-      "— not recorded —",
+      "Not recorded",
       [
         { label: std ? `For ${std.name}` : c ? `Usual for ${c.id}` : "Usual", choices: usual.map((v) => ({ value: v, text: v })) },
         { label: "Every Ethernet rate", choices: every.map((v) => ({ value: v, text: v })) },
@@ -307,7 +306,7 @@ export class PortModal extends Modal {
 
     new Setting(el).setName("Mode").addDropdown((d) =>
       d
-        .addOption("", "— not recorded —")
+        .addOption("", "Not recorded")
         .addOption("access", "Access")
         .addOption("trunk", "Trunk")
         .setValue(this.mode ?? "")
@@ -422,7 +421,7 @@ export class PortModal extends Modal {
       details.empty();
       if (this.channel === "none") return;
       new Setting(details).setName("Protocol").addDropdown((d) => {
-        d.addOption("", "— not recorded —");
+        d.addOption("", "Not recorded");
         for (const p of Object.keys(PROTOCOL_LABEL) as ChannelProtocol[]) d.addOption(p, PROTOCOL_LABEL[p]);
         d.setValue(this.protocol ?? "").onChange((v) => {
           this.protocol = v === "" ? null : (v as ChannelProtocol);
@@ -435,9 +434,9 @@ export class PortModal extends Modal {
       const modes = this.protocol ? MODES[this.protocol] : (Object.keys(MODE_LABEL) as ChannelMode[]);
       new Setting(details)
         .setName("Mode")
-        .setDesc("At least one end has to start the negotiation: active (LACP) or desirable (PAgP).")
+        .setDesc("One end has to start: active (LACP) or desirable (PAgP).")
         .addDropdown((d) => {
-          d.addOption("", "— not recorded —");
+          d.addOption("", "Not recorded");
           for (const m of modes) d.addOption(m, MODE_LABEL[m]);
           d.setValue(this.chMode ?? "").onChange((v) => {
             this.chMode = v === "" ? null : (v as ChannelMode);
@@ -482,7 +481,7 @@ export class PortModal extends Modal {
 
   private async save(): Promise<void> {
     if (this.ports.length === 0) {
-      new Notice("Name at least one port — 9, 1-8, or 1,3,5.");
+      new Notice("Name at least one port: 9, 1-8, or 1,3,5.");
       return;
     }
     const speeds = parseSpeeds(this.speeds);

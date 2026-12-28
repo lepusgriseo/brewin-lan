@@ -1,4 +1,5 @@
 import { stepLabel } from "./undo";
+import { addBtn, iconBtn, moreBtn, MoreItem, showMenuAt, viewBar } from "./bar";
 import { SearchModal } from "./searchModal";
 import { buildTopology } from "./topology";
 import { saveDiagram } from "./topoExport";
@@ -26,16 +27,17 @@ export const LAN_VIEW_TYPE = "brewin-lan";
 
 export type Tab = "topology" | "devices" | "addresses" | "rules" | "power" | "health" | "export" | "report" | "calculator" | "overview";
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "topology", label: "Topology", icon: "git-fork" },
+/** The four looked at most are always in the strip; the rest sit under ⋯ and join it when there is room. */
+const TABS: { id: Tab; label: string; icon: string; more?: boolean }[] = [
+  { id: "topology", label: "Map", icon: "git-fork" },
   { id: "devices", label: "Devices", icon: "list" },
   { id: "addresses", label: "Addresses", icon: "layout-grid" },
-  { id: "rules", label: "Rules", icon: "shield" },
-  { id: "power", label: "Power", icon: "zap" },
   { id: "health", label: "Health", icon: "stethoscope" },
-  { id: "export", label: "Export", icon: "file-down" },
-  { id: "report", label: "Report", icon: "file-text" },
-  { id: "calculator", label: "Calculator", icon: "calculator" },
+  { id: "rules", label: "Rules", icon: "shield", more: true },
+  { id: "power", label: "Power", icon: "zap", more: true },
+  { id: "export", label: "Export", icon: "file-down", more: true },
+  { id: "report", label: "Report", icon: "file-text", more: true },
+  { id: "calculator", label: "Calculator", icon: "calculator", more: true },
 ];
 
 export class LanView extends ItemView {
@@ -247,116 +249,94 @@ export class LanView extends ItemView {
     }
   }
 
-  /**
-   * The network this tab shows, and the way to the others: switch here, open one in a tab of its
-   * own (to look at two side by side), see them all at once, or start a new one.
-   */
-  private drawPicker(toolbar: HTMLElement, ctx: ViewContext): void {
-    const many = ctx.sites.length > 1;
-    const pick = toolbar.createEl("button", { cls: "brewin-lan-chip brewin-lan-site-pick" + (many ? "" : " is-single") });
-    const icon = pick.createSpan({ cls: "brewin-lan-tab-icon" });
-    setIcon(icon, this.tab === "overview" ? "waypoints" : "network");
-    pick.createSpan({ cls: "brewin-lan-site-name", text: this.tab === "overview" ? "All networks" : ctx.net.site.name });
-    if (many) setIcon(pick.createSpan({ cls: "brewin-lan-site-caret" }), "chevron-down");
-    pick.setAttr("aria-label", many ? `Network: ${this.tab === "overview" ? "all" : ctx.net.site.name}. Switch, open another in a tab, or add one` : "Networks: add another");
-    pick.setAttr("aria-haspopup", "menu");
-    pick.addEventListener("click", (ev) => {
-      const menu = new Menu();
-      for (const s of ctx.sites) {
-        const current = this.tab !== "overview" && s.site.id === ctx.net.site.id;
-        menu.addItem((i) =>
-          i
-            .setTitle(`${s.site.name} · ${s.net.devices.length} device${s.net.devices.length === 1 ? "" : "s"}`)
-            .setIcon(current ? "check" : "network")
-            .onClick(() => this.openSite(s.site.id))
-        );
-      }
-      if (many) {
-        menu.addSeparator();
-        menu.addItem((i) => i.setTitle("All networks").setIcon("waypoints").onClick(() => this.showOverview()));
-        for (const s of ctx.sites) {
-          if (s.site.id === ctx.net.site.id && this.tab !== "overview") continue;
-          menu.addItem((i) => i.setTitle(`Open ${s.site.name} in a new tab`).setIcon("square-plus").onClick(() => void this.plugin.openSite(s.site.id, true)));
-        }
-      }
-      menu.addSeparator();
+  /** The other networks: switch here, open one in a tab of its own, or see them all at once. */
+  private pickNetwork(ev: MouseEvent, ctx: ViewContext): void {
+    const menu = new Menu();
+    for (const s of ctx.sites) {
+      const current = this.tab !== "overview" && s.site.id === ctx.net.site.id;
       menu.addItem((i) =>
         i
-          .setTitle("New network…")
-          .setIcon("folder-plus")
-          .onClick(() => new NewSiteModal(this.app, this.plugin.store, ctx.sites, (site) => this.openSite(site.id)).open())
+          .setTitle(`${s.site.name} · ${s.net.devices.length} device${s.net.devices.length === 1 ? "" : "s"}`)
+          .setIcon("network")
+          .setChecked(current)
+          .onClick(() => this.openSite(s.site.id))
       );
-      menu.showAtMouseEvent(ev);
-    });
+    }
+    menu.addSeparator();
+    menu.addItem((i) => i.setTitle("All networks").setIcon("waypoints").setChecked(this.tab === "overview").onClick(() => this.showOverview()));
+    for (const s of ctx.sites) {
+      if (s.site.id === ctx.net.site.id && this.tab !== "overview") continue;
+      menu.addItem((i) => i.setTitle(`Open ${s.site.name} in a new tab`).setIcon("square-plus").onClick(() => void this.plugin.openSite(s.site.id, true)));
+    }
+    showMenuAt(menu, ev);
+  }
+
+  /** ⋯: undo, the tabs that aren't in the strip, and the diagram as a picture. */
+  private moreItems(tabs: typeof TABS): MoreItem[] {
+    const items: MoreItem[] = [];
+    const step = this.plugin.store.undo.peek();
+    if (step) items.push({ title: `Undo ${stepLabel(step)}`, icon: "undo-2", run: () => void this.undo() });
+    for (const t of tabs) if (t.more) items.push({ title: t.label, icon: t.icon, run: () => this.showTab(t.id) });
+    if (this.tab === "topology" && this.plugin.settings.exportsOn) {
+      const save = (format: "png" | "svg") => () =>
+        void this.saveImage(format).then((path) => {
+          if (path) this.context().open(path);
+        });
+      items.push({ title: "Save the map as a PNG", icon: "image", run: save("png") });
+      items.push({ title: "Save the map as an SVG", icon: "file-code", run: save("svg") });
+    }
+    return items;
+  }
+
+  private addMenu(ev: MouseEvent, ctx: ViewContext): void {
+    const menu = new Menu();
+    const { store, settings } = this.plugin;
+    const again = (): void => this.render();
+    menu.addItem((i) => i.setTitle("New device").setIcon("server").onClick(() => new DeviceModal(this.app, store, ctx.net, settings.deviceTypes, again).open()));
+    menu.addItem((i) => i.setTitle("New VLAN or subnet").setIcon("network").onClick(() => new SegmentModal(this.app, store, again, ctx.net.site).open()));
+    if (settings.importOn) {
+      menu.addItem((i) =>
+        i
+          .setTitle("Import from a scan or lease list")
+          .setIcon("clipboard-paste")
+          .onClick(() => new ImportModal(this.app, store, ctx.net, settings.deviceTypes, again, (p) => ctx.open(p)).open())
+      );
+    }
+    menu.addItem((i) => i.setTitle("New network").setIcon("folder-plus").onClick(() => new NewSiteModal(this.app, store, ctx.sites, (site) => this.openSite(site.id)).open()));
+    showMenuAt(menu, ev);
   }
 
   private draw(root: HTMLElement, ctx: ViewContext): void {
-
-    // ── Toolbar ────────────────────────────────────────────────────────────────
-    const toolbar = root.createDiv({ cls: "brewin-lan-toolbar" });
-    this.drawPicker(toolbar, ctx);
-    const tabs = toolbar.createDiv({ cls: "brewin-lan-tabs" });
-    const counts = countBySeverity(ctx.issues);
     const s = this.plugin.settings;
+    const many = ctx.sites.length > 1;
     const shown = TABS.filter((t) => (t.id !== "power" || s.powerOn) && (t.id !== "rules" || s.rulesOn) && (t.id !== "health" || s.healthOn) && (t.id !== "export" || s.exportsOn) && (t.id !== "report" || s.reportsOn) && (t.id !== "calculator" || s.calculatorOn));
-    if (this.tab === "overview" && ctx.sites.length < 2) this.tab = "topology";
+    if (this.tab === "overview" && !many) this.tab = "topology";
     if (this.tab !== "overview" && !shown.some((t) => t.id === this.tab)) this.tab = "topology";
+
+    // ── Bar: the network, search, everything else, ＋ ────────────────────────
+    const name = this.tab === "overview" ? "All networks" : ctx.net.site.name;
+    const bar = viewBar(root, many ? "" : name);
+    if (many) {
+      const pick = (bar.firstElementChild as HTMLElement).createEl("button", { cls: "clickable-icon brewin-lan-pick-net", attr: { "aria-label": `${name}. Choose another network`, "aria-haspopup": "menu" } });
+      pick.createSpan({ cls: "brewin-lan-pick-name", text: name });
+      setIcon(pick.createSpan({ cls: "brewin-lan-pick-icon" }), "chevron-down");
+      pick.addEventListener("click", (ev) => this.pickNetwork(ev, ctx));
+    }
+    iconBtn(bar, "search", "Search the network", () => this.openSearch());
+    if (this.moreItems(shown).length) moreBtn(bar, "More for LAN", () => this.moreItems(shown));
+    addBtn(bar, "Add a device, VLAN or network", (ev) => this.addMenu(ev, ctx));
+
+    // ── Tabs ─────────────────────────────────────────────────────────────────
+    const tabs = root.createDiv({ cls: "brewin-lan-tabs" });
+    const counts = countBySeverity(ctx.issues);
     for (const tab of shown) {
-      const button = tabs.createEl("button", { cls: "brewin-lan-tab" + (this.tab === tab.id ? " is-on" : "") });
-      const icon = button.createSpan({ cls: "brewin-lan-tab-icon" });
-      setIcon(icon, tab.icon);
+      const button = tabs.createEl("button", { cls: "brewin-lan-tab" + (this.tab === tab.id ? " is-on" : "") + (tab.more ? " is-more" : "") });
       button.createSpan({ text: tab.label });
       if (tab.id === "health" && counts.error + counts.warn > 0) {
         button.createSpan({ cls: `brewin-lan-tab-badge is-${counts.error ? "error" : "warn"}`, text: String(counts.error || counts.warn) });
       }
-      if (tab.id === "devices") button.createSpan({ cls: "brewin-lan-tab-badge", text: String(ctx.net.devices.length) });
-      button.addEventListener("click", () => {
-        this.tab = tab.id;
-        this.render();
-      });
+      button.addEventListener("click", () => this.showTab(tab.id));
     }
-
-    // One add button. On a phone the old row of chips — layout, device, VLAN, edit, refresh — was a
-    // second toolbar under the tabs; the layout switch now sits with the zoom controls, editing with
-    // the device it edits, and the refresh did nothing the view does not do on every edit.
-    const step = this.plugin.store.undo.peek();
-    if (step) {
-      const undo = toolbar.createEl("button", { cls: "brewin-lan-icon-btn brewin-lan-find brewin-lan-undo" });
-      setIcon(undo, "undo-2");
-      undo.setAttr("aria-label", `Undo ${stepLabel(step)}`);
-      undo.addEventListener("click", () => void this.undo());
-    }
-
-    const find = toolbar.createEl("button", { cls: "brewin-lan-icon-btn brewin-lan-find" });
-    setIcon(find, "search");
-    find.setAttr("aria-label", "Search the network");
-    find.addEventListener("click", () => this.openSearch());
-
-    const add = toolbar.createEl("button", { cls: "brewin-lan-icon-btn brewin-lan-add" });
-    setIcon(add, "plus");
-    add.setAttr("aria-label", "Add a device or a VLAN");
-    add.addEventListener("click", (ev) => {
-      const menu = new Menu();
-      menu.addItem((i) =>
-        i
-          .setTitle("New device")
-          .setIcon("server")
-          .onClick(() => new DeviceModal(this.app, this.plugin.store, ctx.net, this.plugin.settings.deviceTypes, () => this.render()).open())
-      );
-      menu.addItem((i) =>
-        i
-          .setTitle("New VLAN or subnet")
-          .setIcon("network")
-          .onClick(() => new SegmentModal(this.app, this.plugin.store, () => this.render(), ctx.net.site).open())
-      );
-      if (s.importOn) menu.addItem((i) =>
-        i
-          .setTitle("Import from a scan or lease list")
-          .setIcon("clipboard-paste")
-          .onClick(() => new ImportModal(this.app, this.plugin.store, ctx.net, this.plugin.settings.deviceTypes, () => this.render(), (p) => ctx.open(p)).open())
-      );
-      menu.showAtMouseEvent(ev);
-    });
 
     // ── Body ───────────────────────────────────────────────────────────────────
     const body = root.createDiv({ cls: `brewin-lan-body is-${this.tab}` });

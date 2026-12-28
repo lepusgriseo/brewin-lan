@@ -26,6 +26,7 @@ body.theme-dark {
 }
 
 .brewin-lan {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -58,59 +59,28 @@ body.theme-dark {
 }
 
 /* ── Toolbar and tabs ─────────────────────────────────────────────────────── */
-.brewin-lan-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
+.brewin-lan-topbar { padding: 0 16px; flex: 0 0 auto; }
+.brewin-lan-topbar button.brewin-lan-pick-net { display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; max-width: 100%; height: 36px; padding: 0; color: inherit; font: inherit; }
+.brewin-lan-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brewin-lan-pick-icon { display: inline-flex; flex: 0 0 auto; color: var(--text-muted); }
+.brewin-lan-pick-icon svg { width: 18px; height: 18px; }
+/* Four tabs always; the others are in the ⋯ menu, and show here when open or when there's room. */
+.brewin-lan-tabs { display: flex; flex: 0 0 auto; gap: 2px; padding: 2px; margin: 0 16px 4px; border-radius: 6px; background: var(--background-secondary); }
+.brewin-lan-tabs button.brewin-lan-tab { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: auto; padding: 6px 4px; border: none; border-radius: 4px; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 600; cursor: pointer; }
+.brewin-lan-tabs button.brewin-lan-tab:hover { color: var(--text-normal); }
+.brewin-lan-tabs button.brewin-lan-tab.is-on { background: var(--background-modifier-border); color: var(--text-normal); }
+@container (max-width: 760px) {
+  .brewin-lan-tabs button.brewin-lan-tab.is-more:not(.is-on) { display: none; }
 }
-.brewin-lan-tabs { display: flex; gap: 2px; flex-wrap: wrap; }
-.brewin-lan-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  box-shadow: none;
-  border-radius: var(--radius-s);
-  padding: 4px 10px;
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.brewin-lan-tab:hover { background: var(--background-modifier-hover); }
-.brewin-lan-tab.is-on { background: var(--background-modifier-active-hover); color: var(--text-normal); font-weight: 600; }
-.brewin-lan-tab-icon { display: inline-flex; }
-.brewin-lan-tab-icon .svg-icon { width: 15px; height: 15px; }
-.brewin-lan-tab-badge {
-  font-size: 0.78em;
-  font-weight: 600;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: var(--background-modifier-border);
-  color: var(--text-muted);
-}
-.brewin-lan-tab-badge.is-error { background: var(--text-error); color: var(--text-on-accent); }
-.brewin-lan-tab-badge.is-warn { background: var(--text-warning); color: var(--text-on-accent); }
-.brewin-lan-actions { display: flex; gap: 6px; margin-left: auto; align-items: center; }
-.brewin-lan-chip {
-  font-size: var(--font-ui-smaller);
-  padding: 3px 9px;
-  border-radius: var(--radius-s);
-  cursor: pointer;
-}
-.brewin-lan-icon-btn {
-  background: transparent;
-  box-shadow: none;
-  padding: 2px 6px;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.brewin-lan-icon-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.brewin-lan-tab-badge { font-variant-numeric: tabular-nums; }
+.brewin-lan-tab-badge.is-error { color: var(--text-error); }
+.brewin-lan-tab-badge.is-warn { color: var(--text-warning); }
+.brewin-lan button.brewin-lan-chip, .brewin-lan-window button.brewin-lan-chip { height: auto; min-height: 30px; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 6px; box-shadow: none; background: none; font-size: var(--font-ui-smaller); line-height: 1.3; white-space: normal; text-align: start; cursor: pointer; }
+.brewin-lan button.brewin-lan-icon-btn, .brewin-lan button.brewin-lan-bar-btn { flex: 0 0 auto; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+body.is-phone .brewin-lan button.brewin-lan-icon-btn, body.is-phone .brewin-lan button.brewin-lan-bar-btn { width: 44px; height: 44px; }
+.brewin-lan button.brewin-lan-bar-btn.is-on { color: var(--interactive-accent); }
 
-.brewin-lan-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+.brewin-lan-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 16px; }
 .brewin-lan-body.is-topology { padding: 0; overflow: hidden; }
 
 /* ── Topology ─────────────────────────────────────────────────────────────── */
@@ -171,7 +141,6 @@ body.theme-dark {
   background: var(--background-primary);
   border: 2px solid var(--node-colour, var(--text-muted));
   color: var(--node-colour, var(--text-muted));
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 .brewin-lan-node-icon .svg-icon { width: 20px; height: 20px; }
 .brewin-lan-node:hover .brewin-lan-node-icon { background: var(--background-modifier-hover); }
@@ -197,9 +166,10 @@ body.theme-dark {
 }
 .brewin-lan-node-flag.is-error { background: var(--text-error); }
 .brewin-lan-node-flag.is-warn { background: var(--text-warning); }
-.brewin-lan-node-label { text-align: center; line-height: 1.2; }
-.brewin-lan-node-title { font-size: var(--font-ui-smaller); font-weight: 600; }
-.brewin-lan-node-ip { font-family: var(--font-monospace); font-size: 0.72em; color: var(--text-muted); }
+/* The label hides the line running behind it. */
+.brewin-lan-node-label { width: max-content; max-width: 150px; text-align: center; line-height: 1.2; padding: 0 3px; border-radius: 3px; background: var(--background-primary); }
+.brewin-lan-node-title { font-size: calc(var(--font-ui-smaller) * var(--brewin-lan-label, 1)); font-weight: 600; }
+.brewin-lan-node-ip { font-family: var(--font-monospace); font-size: calc(0.72em * var(--brewin-lan-label, 1)); color: var(--text-muted); }
 
 .brewin-lan-port-tag {
   position: absolute;
@@ -234,64 +204,21 @@ body.theme-dark {
 }
 
 /* ── Zoom controls ────────────────────────────────────────────────────────── */
-.brewin-lan-zoom {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-m);
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.14);
-}
-.brewin-lan-zoom-btn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  border-radius: var(--radius-s);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.brewin-lan-zoom-btn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.brewin-lan-zoom-btn .svg-icon { width: 16px; height: 16px; }
-.brewin-lan-zoom-level {
-  font-size: 0.68em;
-  text-align: center;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-  padding: 1px 0;
-}
+.brewin-lan-mapstrip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; padding: 2px 12px; border-top: 1px solid var(--background-modifier-border); }
+.brewin-lan-zoom { display: flex; align-items: center; margin-left: -8px; }
+.brewin-lan-zoom button.brewin-lan-zoom-btn { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.brewin-lan-zoom-btn .svg-icon { width: 17px; height: 17px; }
+.brewin-lan-zoom-level { min-width: 4ch; font-size: var(--font-ui-smaller); text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.brewin-lan-mapstrip button.brewin-lan-key { display: inline-flex; align-items: center; gap: 3px; width: auto; height: 34px; padding: 0 4px; font-size: var(--font-ui-smaller); }
+.brewin-lan-key .brewin-lan-swatch { margin: 0; }
+.brewin-lan-key span:last-child { margin-left: 4px; }
+body.is-phone .brewin-lan-mapstrip button.brewin-lan-key { height: 44px; }
 
-.brewin-lan-legend {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding: 6px 12px;
-  border-top: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-}
-.brewin-lan-legend-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--font-ui-smaller);
-  padding: 2px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--background-modifier-border);
-  cursor: pointer;
-  color: var(--text-muted);
-}
-.brewin-lan-legend-chip:hover { background: var(--background-modifier-hover); }
-.brewin-lan-legend-chip.is-on { background: var(--background-modifier-active-hover); color: var(--text-normal); }
+.brewin-lan-legend { display: none; flex: 1 1 100%; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
+.brewin-lan-legend.is-open { display: flex; }
+.brewin-lan-legend button.brewin-lan-legend-chip { display: inline-flex; align-items: center; gap: 5px; height: auto; min-height: 30px; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 6px; box-shadow: none; background: none; font-size: var(--font-ui-smaller); color: var(--text-muted); cursor: pointer; }
+body.is-phone .brewin-lan-legend button.brewin-lan-legend-chip { min-height: 44px; }
+.brewin-lan-legend button.brewin-lan-legend-chip.is-on { background: color-mix(in srgb, var(--interactive-accent) 22%, transparent); color: var(--text-normal); }
 .brewin-lan-legend-count { font-variant-numeric: tabular-nums; opacity: 0.7; }
 .brewin-lan-legend-empty { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .brewin-lan-swatch {
@@ -306,30 +233,20 @@ body.theme-dark {
 /* ── Device profile ───────────────────────────────────────────────────────── */
 .brewin-lan-profile {
   border-top: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  padding: 10px 12px;
+  padding: 6px 16px 12px;
   max-height: 45%;
-  overflow: auto;
+  overflow: hidden auto;
 }
-.brewin-lan-profile-head { display: flex; align-items: center; gap: 10px; }
+.brewin-lan-profile-head { display: flex; align-items: center; gap: 10px; position: sticky; top: -6px; z-index: 1; background: var(--background-primary); }
+.brewin-lan-profile-head > div:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
 .brewin-lan-profile-icon { display: grid; place-items: center; color: var(--text-muted); }
 .brewin-lan-profile-icon .svg-icon { width: 22px; height: 22px; }
 .brewin-lan-profile-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .brewin-lan-profile-sub { font-size: var(--font-ui-smaller); color: var(--text-muted); }
-.brewin-lan-profile-head > button:last-child { margin-left: auto; }
-.brewin-lan-status {
-  font-size: 0.7em;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 1px 6px;
-  border-radius: 8px;
-  background: var(--background-modifier-border);
-  color: var(--text-muted);
-}
-.brewin-lan-status.is-active { background: var(--color-green); color: var(--text-on-accent); }
-.brewin-lan-status.is-planned { background: var(--color-blue); color: var(--text-on-accent); }
-.brewin-lan-status.is-offline { background: var(--text-warning); color: var(--text-on-accent); }
-.brewin-lan-status.is-retired { background: var(--background-modifier-border); }
+.brewin-lan-status { display: inline-block; font-size: var(--font-ui-smaller); color: var(--text-muted); font-weight: 400; }
+.brewin-lan-status::first-letter { text-transform: uppercase; }
+.brewin-lan-status.is-planned { color: color-mix(in srgb, var(--color-blue) 75%, var(--text-normal)); }
+.brewin-lan-status.is-offline { color: color-mix(in srgb, var(--text-warning) 80%, var(--text-normal)); }
 .brewin-lan-profile-links { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 .brewin-lan-kv { display: flex; gap: 8px; font-size: var(--font-ui-smaller); align-items: baseline; }
 .brewin-lan-k { color: var(--text-muted); min-width: 110px; flex-shrink: 0; }
@@ -343,11 +260,11 @@ body.theme-dark {
 /* ── Port map ─────────────────────────────────────────────────────────────── */
 .brewin-lan-ports { margin-top: 10px; }
 .brewin-lan-ports-head { font-size: var(--font-ui-smaller); color: var(--text-muted); margin-bottom: 4px; }
-.brewin-lan-port-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.brewin-lan-port-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; }
 .brewin-lan-port {
   display: flex;
   flex-direction: column;
-  min-width: 74px;
+  min-width: 0;
   padding: 3px 6px;
   border-radius: var(--radius-s);
   border: 1px solid var(--background-modifier-border);
@@ -362,7 +279,7 @@ body.theme-dark {
 .brewin-lan-port.is-uplink { border-color: var(--text-accent); background: var(--background-modifier-hover); }
 .brewin-lan-port.is-uplink .brewin-lan-port-name { color: var(--text-accent); }
 .brewin-lan-port.is-phantom { opacity: 0.6; border-style: dotted; }
-.brewin-lan-port.is-poe .brewin-lan-port-no::after { content: " ⚡"; }
+.brewin-lan-port.is-poe .brewin-lan-port-no::after { content: " PoE"; }
 .brewin-lan-port { cursor: pointer; }
 .brewin-lan-port:hover { border-color: var(--text-accent); }
 .brewin-lan-port-no { font-family: var(--font-monospace); color: var(--text-muted); font-size: 0.85em; }
@@ -371,7 +288,7 @@ body.theme-dark {
 /* Optical ports read differently at a glance: you cannot put a patch lead in one. */
 .brewin-lan-port.is-fibre { border-style: dashed; }
 .brewin-lan-port.is-fibre .brewin-lan-port-spec { color: var(--brewin-lan-seg-7); }
-.brewin-lan-port-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.brewin-lan-port-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── Tables ───────────────────────────────────────────────────────────────── */
 .brewin-lan-table { width: 100%; border-collapse: collapse; font-size: var(--font-ui-smaller); }
@@ -386,41 +303,39 @@ body.theme-dark {
 .brewin-lan-table th.is-sortable { cursor: pointer; }
 .brewin-lan-table th.is-sorted { color: var(--text-normal); }
 .brewin-lan-table th.is-sorted::after { content: " ↓"; }
-.brewin-lan-table td { padding: 4px 6px; border-bottom: 1px solid var(--background-modifier-border-hover); vertical-align: top; }
+.brewin-lan-table td { padding: 4px 6px; border-bottom: 1px solid var(--background-modifier-border-hover); vertical-align: middle; }
 .brewin-lan-table tbody tr:hover { background: var(--background-modifier-hover); }
 .brewin-lan-cell-icon { width: 34px; white-space: nowrap; }
 .brewin-lan-row-icon { display: inline-grid; place-items: center; color: var(--text-muted); }
 .brewin-lan-row-icon .svg-icon { width: 15px; height: 15px; }
-.brewin-lan-locate { margin-left: 6px; color: var(--text-muted); cursor: pointer; }
-.brewin-lan-locate:hover { color: var(--text-accent); }
+.brewin-lan button.brewin-lan-locate { width: 30px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); }
+.brewin-lan-locate svg { width: 16px; height: 16px; }
+.brewin-lan-cell-locate { width: 34px; }
+body.is-phone .brewin-lan button.brewin-lan-locate { width: 44px; height: 44px; }
 .brewin-lan-segchip { display: flex; align-items: center; white-space: nowrap; }
 .brewin-lan-iface-table { margin-top: 8px; }
 .brewin-lan-iface-note td { color: var(--text-muted); font-size: 0.92em; padding-top: 0; border-bottom: none; }
 
-.brewin-lan-filterbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-.brewin-lan-search { flex: 1; min-width: 160px; }
-.brewin-lan-filter-count { font-size: var(--font-ui-smaller); color: var(--text-muted); margin-left: auto; }
-.brewin-lan-check { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.brewin-lan-filterbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 4px; }
+.brewin-lan-fold { display: none; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 4px 0; }
+.brewin-lan-fold.is-open { display: grid; }
+.brewin-lan-fold .dropdown { width: 100%; min-width: 0; }
+body.is-phone .brewin-lan-fold .dropdown { min-height: 44px; font-size: 16px; }
+.brewin-lan-filterbar input.brewin-lan-search { flex: 1 1 0; min-width: 0; width: auto; }
+body.is-phone .brewin-lan-filterbar input.brewin-lan-search { min-height: 44px; font-size: 16px; }
+.brewin-lan-filter-count { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.brewin-lan-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 
 /* ── Address map ──────────────────────────────────────────────────────────── */
 .brewin-lan-segbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-.brewin-lan-segtab {
-  display: inline-flex;
-  align-items: center;
-  font-size: var(--font-ui-smaller);
-  padding: 3px 9px;
-  border-radius: 10px;
-  border: 1px solid var(--background-modifier-border);
-  cursor: pointer;
-  color: var(--text-muted);
-}
-.brewin-lan-segtab.is-on { background: var(--background-modifier-active-hover); color: var(--text-normal); font-weight: 600; }
+.brewin-lan-segtab { display: inline-flex; align-items: center; font-size: var(--font-ui-smaller); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--background-modifier-border); cursor: pointer; color: var(--text-muted); }
+.brewin-lan-segtab.is-on { background: color-mix(in srgb, var(--interactive-accent) 22%, transparent); color: var(--text-normal); }
+.brewin-lan-lead { font-size: 1.4em; font-weight: 600; margin-top: 8px; font-variant-numeric: tabular-nums; }
 .brewin-lan-seghead { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .brewin-lan-seghead-title { display: flex; flex-direction: column; gap: 2px; font-weight: 600; }
-.brewin-lan-facts { display: flex; gap: 14px; flex-wrap: wrap; margin-left: auto; }
-.brewin-lan-fact { text-align: right; }
-.brewin-lan-fact-value { font-size: 1.15em; font-weight: 600; font-variant-numeric: tabular-nums; }
-.brewin-lan-fact-label { font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.brewin-lan-fact { min-width: 0; }
+.brewin-lan-fact-value { white-space: nowrap; font-size: 1.1em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.brewin-lan-fact-label { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .brewin-lan-segmeta { margin: 10px 0; display: flex; flex-direction: column; gap: 2px; }
 
 .brewin-lan-grid {
@@ -460,40 +375,17 @@ body.theme-dark {
 .brewin-lan-gridkey { display: flex; gap: 12px; flex-wrap: wrap; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .brewin-lan-gridkey-item { display: inline-flex; align-items: center; gap: 5px; }
 .brewin-lan-gridkey-item .brewin-lan-cell { width: 16px; min-height: 16px; }
-.brewin-lan-strays {
-  margin-top: 16px;
-  padding: 8px 10px;
-  border-radius: var(--radius-s);
-  background: var(--background-secondary);
-}
+.brewin-lan-strays { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-strays-head { font-size: var(--font-ui-smaller); font-weight: 600; margin-bottom: 4px; }
 
 /* ── Health ───────────────────────────────────────────────────────────────── */
-.brewin-lan-healthsummary { display: flex; gap: 10px; margin-bottom: 14px; }
-.brewin-lan-healthtile {
-  flex: 0 0 96px;
-  padding: 8px 10px;
-  border-radius: var(--radius-s);
-  background: var(--background-secondary);
-  border-left: 3px solid var(--text-muted);
-  text-align: left;
-}
-.brewin-lan-healthtile.is-error { border-left-color: var(--text-error); }
-.brewin-lan-healthtile.is-warn { border-left-color: var(--text-warning); }
-.brewin-lan-healthtile.is-clear { opacity: 0.55; }
-.brewin-lan-healthtile .brewin-lan-fact-value,
-.brewin-lan-healthtile .brewin-lan-fact-label { text-align: left; }
-.brewin-lan-healthgroup { margin-bottom: 18px; }
+.brewin-lan-tally { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--font-ui-smaller); }
+.brewin-lan-tally .brewin-lan-dot { margin-right: 6px; }
+.brewin-lan-dot.is-none { background: var(--background-modifier-border); }
+.brewin-lan-healthgroup { margin: 14px 0 18px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-section-head { display: flex; align-items: center; gap: 6px; }
 .brewin-lan-section-title { font-weight: 600; font-size: var(--font-ui-small); }
-.brewin-lan-count {
-  font-size: 0.78em;
-  font-weight: 600;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--background-modifier-border);
-  color: var(--text-muted);
-}
+.brewin-lan-count { font-size: var(--font-ui-smaller); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .brewin-lan-section-blurb { font-size: var(--font-ui-smaller); color: var(--text-muted); margin: 2px 0 6px; }
 .brewin-lan-issue-row {
   display: flex;
@@ -505,31 +397,19 @@ body.theme-dark {
 }
 .brewin-lan-issue-text { flex: 1; }
 .brewin-lan-issue-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
-.brewin-lan-code { font-family: var(--font-monospace); font-size: 0.8em; color: var(--text-faint); }
 
 /* ── Export ───────────────────────────────────────────────────────────────── */
-.brewin-lan-exportactions { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
-.brewin-lan-exportactions .brewin-lan-filter-count { margin-left: 0; margin-right: auto; }
-.brewin-lan-export {
-  background: var(--background-secondary);
-  border-radius: var(--radius-s);
-  padding: 10px 12px;
-  max-height: 55vh;
-  overflow: auto;
-  font-size: 0.85em;
-  white-space: pre;
-}
-.brewin-lan-skipped {
-  margin-top: 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-s);
-  background: var(--background-secondary);
-}
+.brewin-lan-exportactions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.brewin-lan-filterbar select.brewin-lan-export-pick { flex: 1 1 auto; min-width: 0; max-width: 420px; }
+body.is-phone .brewin-lan-filterbar select.brewin-lan-export-pick { flex: 1 1 100%; max-width: 100%; min-height: 44px; font-size: 16px; }
+body.is-phone .brewin-lan-exportactions button { min-height: 44px; }
+.brewin-lan-exportactions .brewin-lan-filter-count { margin-right: auto; }
+.brewin-lan-export { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--background-secondary); font-size: var(--font-ui-smaller); white-space: pre-wrap; overflow-wrap: anywhere; }
+.brewin-lan-skipped { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-skipped-head { font-size: var(--font-ui-smaller); font-weight: 600; margin-bottom: 4px; }
 
 /* ── Modals ───────────────────────────────────────────────────────────────── */
 .brewin-lan-modal-title { width: 100%; margin-bottom: 10px; }
-.brewin-lan-modal-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .setting-item.brewin-lan-type-row { padding: 6px 0; }
 .setting-item.brewin-lan-type-row input[type="text"] { width: 110px; }
 
@@ -538,18 +418,9 @@ body.theme-dark {
    which Obsidian sets), and a narrow pane needs less in it (the media query) —
    a tablet in a split view is one without the other. */
 
-body.is-mobile .brewin-lan-zoom { top: 10px; right: 10px; gap: 4px; padding: 4px; }
-body.is-mobile .brewin-lan-zoom-btn { width: 40px; height: 40px; }
-body.is-mobile .brewin-lan-zoom-btn .svg-icon { width: 19px; height: 19px; }
-body.is-mobile .brewin-lan-zoom-level { font-size: 0.72em; }
-body.is-mobile .brewin-lan-tab { padding: 7px 12px; }
-body.is-mobile .brewin-lan-chip { padding: 6px 11px; }
-body.is-mobile .brewin-lan-icon-btn { padding: 6px 10px; }
-body.is-mobile .brewin-lan-legend-chip,
-body.is-mobile .brewin-lan-segtab { padding: 6px 11px; }
+body.is-phone .brewin-lan-segtab { min-height: 44px; }
 body.is-mobile .brewin-lan-cell { min-height: 30px; font-size: 0.72em; }
-body.is-mobile .brewin-lan-port { min-height: 38px; justify-content: center; }
-body.is-mobile .brewin-lan-locate { padding: 0 6px; font-size: 1.1em; }
+body.is-phone .brewin-lan-port { min-height: 44px; justify-content: center; }
 body.is-mobile .brewin-lan-table td,
 body.is-mobile .brewin-lan-table th { padding: 7px 6px; }
 /* A tap has no hover, so the row a finger is on should still stand out when tapped. */
@@ -558,48 +429,21 @@ body.is-mobile .brewin-lan-table tbody tr:active { background: var(--background-
    can start on a device icon, which on a phone is most of what the thumb lands on. Taps are told
    apart from drags by distance, in topologyTab.ts. */
 
-/* Strips of chips scroll sideways rather than stacking into a wall of rows that
-   eats the diagram. */
-.brewin-lan-tabs,
-.brewin-lan-legend,
-.brewin-lan-segbar {
-  scrollbar-width: none;
-}
-.brewin-lan-tabs::-webkit-scrollbar,
-.brewin-lan-legend::-webkit-scrollbar,
-.brewin-lan-segbar::-webkit-scrollbar { display: none; }
-
 @media (max-width: 700px) {
-  .brewin-lan-toolbar { padding: 6px 8px; gap: 6px; }
-  .brewin-lan-tabs,
-  .brewin-lan-legend,
-  .brewin-lan-segbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-x;
-  }
-  .brewin-lan-tabs { flex: 1 1 100%; }
-  .brewin-lan-actions { margin-left: 0; flex: 1 1 100%; }
-  .brewin-lan-tab span:not(.brewin-lan-tab-icon):not(.brewin-lan-tab-badge) { display: none; }
-  .brewin-lan-tab.is-on span:not(.brewin-lan-tab-icon):not(.brewin-lan-tab-badge) { display: inline; }
-  .brewin-lan-body { padding: 8px; }
+  .brewin-lan-topbar { padding: 0 12px; }
+  .brewin-lan-tabs { margin: 0 12px 4px; }
+  .brewin-lan-body { padding: 8px 12px; }
   .brewin-lan-k { min-width: 80px; }
-  .brewin-lan-facts { margin-left: 0; gap: 10px; }
-  .brewin-lan-fact { text-align: left; }
   .brewin-lan-profile { max-height: 52%; }
   .brewin-lan-col-secondary { display: none; }
-  .brewin-lan-export { max-height: 40vh; font-size: 0.8em; }
-  .brewin-lan-healthsummary { gap: 6px; }
-  .brewin-lan-healthtile { flex: 1 1 0; }
   .brewin-lan-node { width: 96px; }
-  .brewin-lan-node-title { font-size: 0.72em; }
+  .brewin-lan-node-title { font-size: calc(0.72em * var(--brewin-lan-label, 1)); }
 }
 
 /* Very narrow: the node labels are what collides first. */
 @media (max-width: 420px) {
   .brewin-lan-node { width: 82px; }
-  .brewin-lan-node-ip { font-size: 0.66em; }
+  .brewin-lan-node-ip { font-size: calc(0.66em * var(--brewin-lan-label, 1)); }
   .brewin-lan-grid { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
 }
 
@@ -607,8 +451,8 @@ body.is-mobile .brewin-lan-table tbody tr:active { background: var(--background-
    Power — PoE budgets, running cost, per-device draw
    ============================================================================ */
 
-.brewin-lan-powersection { margin-bottom: 22px; }
-.brewin-lan-powersection:last-child { margin-bottom: 0; }
+.brewin-lan-powersection { padding: 12px 0; }
+.brewin-lan-powersection + .brewin-lan-powersection { border-top: 1px solid var(--background-modifier-border); }
 
 .brewin-lan-badge {
   font-size: 0.74em;
@@ -619,29 +463,22 @@ body.is-mobile .brewin-lan-table tbody tr:active { background: var(--background-
   white-space: nowrap;
   margin-left: 6px;
 }
-.brewin-lan-badge.is-warn { background: var(--brewin-lan-seg-4); color: #fff; }
-.brewin-lan-badge.is-error { background: var(--brewin-lan-seg-6); color: #fff; }
+.brewin-lan-badge.is-warn { background: color-mix(in srgb, var(--brewin-lan-seg-4) 16%, transparent); color: color-mix(in srgb, var(--brewin-lan-seg-4) 70%, var(--text-normal)); }
+.brewin-lan-badge.is-error { background: color-mix(in srgb, var(--brewin-lan-seg-6) 16%, transparent); color: color-mix(in srgb, var(--brewin-lan-seg-6) 70%, var(--text-normal)); }
 
 .brewin-lan-hint { color: var(--text-muted); font-size: 0.86em; padding: 4px 0; }
-.brewin-lan-warnline { color: var(--brewin-lan-seg-5); font-size: 0.86em; margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+.brewin-lan-warnline { margin-top: 4px; font-size: var(--font-ui-smaller); color: color-mix(in srgb, var(--brewin-lan-seg-5) 75%, var(--text-normal)); }
 .brewin-lan-over { color: var(--brewin-lan-seg-6); font-weight: 600; }
 
 /* ── Budget cards ─────────────────────────────────────────────────────────── */
-.brewin-lan-poecard {
-  border: 1px solid var(--background-modifier-border);
-  border-left: 3px solid var(--brewin-lan-seg-3);
-  border-radius: 6px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
-}
-.brewin-lan-poecard.is-over { border-left-color: var(--brewin-lan-seg-6); }
+.brewin-lan-poecard { padding: 8px 0; }
 .brewin-lan-poehead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .brewin-lan-poename { font-weight: 600; font-size: 1.02em; }
 .brewin-lan-poehead .brewin-lan-badge { margin-left: auto; }
 
 .brewin-lan-poebar {
-  height: 8px;
-  border-radius: 4px;
+  height: 4px;
+  border-radius: 2px;
   background: var(--background-modifier-border);
   margin: 10px 0 8px;
   overflow: hidden;
@@ -652,7 +489,7 @@ body.is-mobile .brewin-lan-table tbody tr:active { background: var(--background-
 
 .brewin-lan-poefacts { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.88em; }
 
-.brewin-lan-poeloads { margin-top: 10px; border-top: 1px dashed var(--background-modifier-border); padding-top: 8px; }
+.brewin-lan-poeloads { margin-top: 10px; border-top: 1px solid var(--background-modifier-border); padding-top: 8px; }
 .brewin-lan-poeload {
   display: flex;
   align-items: baseline;
@@ -664,61 +501,42 @@ body.is-mobile .brewin-lan-table tbody tr:active { background: var(--background-
 .brewin-lan-poewatts { margin-left: auto; font-weight: 600; font-family: var(--font-monospace); }
 
 /* ── Running cost ─────────────────────────────────────────────────────────── */
-.brewin-lan-factrow { display: flex; gap: 26px; flex-wrap: wrap; margin: 10px 0; }
+.brewin-lan-factrow { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0; }
+.brewin-lan-gap { margin-top: 18px; }
 
 /* ── 1.4: one toolbar row, cards on a phone, editing where the fault is ──────── */
 
-/* Tabs and a single add button share one row; the tabs scroll sideways when they do not fit.
-   Two classes on the button rules: Obsidian's own `button:not(.clickable-icon)` is (0,1,1). */
-.brewin-lan-toolbar { flex-wrap: nowrap; }
-.brewin-lan-tabs { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; }
-.brewin-lan-tabs .brewin-lan-tab { flex: none; }
-.brewin-lan-toolbar .brewin-lan-add {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 8px;
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-}
-.brewin-lan-toolbar .brewin-lan-add:hover { background: var(--interactive-accent-hover); color: var(--text-on-accent); }
 
 /* The layout switch sits under the zoom buttons it belongs with. */
-.brewin-lan-zoom-sep { height: 1px; margin: 2px 4px; background: var(--background-modifier-border); }
 
 /* Edit and open, together at the right of the profile heading. */
-.brewin-lan-profile-tools { margin-left: auto; display: flex; gap: 2px; }
-.brewin-lan-profile-tools .brewin-lan-icon-btn { display: inline-flex; align-items: center; justify-content: center; }
-.brewin-lan-chip.is-cta { background: var(--interactive-accent); color: var(--text-on-accent); border-color: transparent; }
+.brewin-lan-profile-tools { margin-left: auto; display: flex; flex: 0 0 auto; }
+.brewin-lan button.brewin-lan-chip.is-cta, .brewin-lan-window button.brewin-lan-chip.is-cta { background: var(--interactive-accent); color: var(--text-on-accent); border-color: transparent; }
 
 @media (max-width: 700px) {
-  .brewin-lan-tabs { flex: 1 1 auto; }
-
   /* Each device a card: icon, name and status on top; type, address, segment and uplink below. */
   .brewin-lan-device-table thead { display: none; }
   .brewin-lan-device-table,
   .brewin-lan-device-table tbody { display: block; }
   .brewin-lan-device-table tr {
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-columns: 24px minmax(0, 1fr) auto 44px;
     grid-template-areas:
-      "icon name status"
-      "icon type type"
-      "icon address address"
-      "icon segment segment"
-      "icon uplink uplink";
-    gap: 1px 10px;
-    padding: 10px 2px;
+      "icon name status locate"
+      "icon type type locate"
+      "icon address segment locate"
+      "icon uplink uplink locate";
+    gap: 1px 8px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--background-modifier-border);
   }
   body .brewin-lan-table.brewin-lan-device-table td { display: block; padding: 0; border: none; }
   /* As specific as the rule above, or it would bring the hidden cells back. */
   body .brewin-lan-table.brewin-lan-device-table td.is-empty,
   body .brewin-lan-table.brewin-lan-device-table td.brewin-lan-col-secondary { display: none; }
+  .brewin-lan-device-table .brewin-lan-cell-pick { grid-area: icon; margin: -4px 0 0 -10px; }
+  .brewin-lan-device-table .brewin-lan-cell-pick + .brewin-lan-cell-icon.brewin-lan-cell-icon { display: none; }
+  .brewin-lan-device-table .brewin-lan-cell-locate { grid-area: locate; align-self: center; }
   .brewin-lan-device-table .brewin-lan-cell-icon { grid-area: icon; }
   .brewin-lan-device-table .brewin-lan-cell-name { grid-area: name; font-weight: 600; }
   .brewin-lan-device-table .brewin-lan-cell-status { grid-area: status; }
@@ -727,6 +545,16 @@ body.is-mobile .brewin-lan-table tbody tr:active { background: var(--background-
   .brewin-lan-device-table .brewin-lan-cell-segment { grid-area: segment; }
   .brewin-lan-device-table .brewin-lan-cell-uplink { grid-area: uplink; font-size: 0.9em; }
   .brewin-lan-device-table .brewin-lan-cell-uplink::before { content: "Plugged into "; color: var(--text-faint); }
+
+  /* A device's draw: name and watts, then where the figure came from, the button beside both. */
+  .brewin-lan-power-table thead { display: none; }
+  .brewin-lan-power-table, .brewin-lan-power-table tbody { display: block; }
+  .brewin-lan-power-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 10px; padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border); }
+  body .brewin-lan-table.brewin-lan-power-table td { display: block; padding: 0; border: none; }
+  .brewin-lan-power-table td:nth-child(2) { font-variant-numeric: tabular-nums; }
+  .brewin-lan-power-table td:nth-child(3) { grid-area: 2 / 1 / 3 / 3; }
+  body .brewin-lan-table.brewin-lan-power-table td:nth-child(4) { display: none; }
+  .brewin-lan-power-table td:nth-child(5) { grid-area: 1 / 3 / 3 / 4; }
 
   /* A device's interfaces, one block each, rather than a five-column table off the right edge. */
   .brewin-lan-iface-table thead { display: none; }
@@ -767,16 +595,8 @@ body.is-phone .brewin-lan-body.is-topology { padding-bottom: var(--brewin-lan-na
 
 /* ── Import from a scan ────────────────────────────────────────────────────── */
 .brewin-lan-modal .brewin-lan-import-text { width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); margin-top: 8px; }
-.brewin-lan-import-results { max-height: 50vh; overflow-y: auto; }
-.brewin-lan-import-row {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-  padding: 8px 10px;
-  margin-top: 6px;
-}
+.brewin-lan-import-results { margin-top: 12px; }
+.brewin-lan-import-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-import-row.is-off { opacity: 0.55; }
 .brewin-lan-import-row input[type="checkbox"] { margin-top: 8px; }
 .brewin-lan-import-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -815,11 +635,12 @@ body.is-phone .brewin-lan-import-row input[type="checkbox"] { width: 24px; heigh
 .brewin-lan .brewin-lan-rule.is-unset { color: var(--text-faint); border-style: dashed; }
 .brewin-lan .brewin-lan-rule.is-same { color: var(--text-faint); background: var(--background-secondary); }
 button.brewin-lan-rule { cursor: pointer; }
+.brewin-lan-rule svg { width: 16px; height: 16px; }
 .brewin-lan-rules-legend { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .brewin-lan-rules-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .brewin-lan .brewin-lan-rules-legend .brewin-lan-rule { min-width: 24px; height: 22px; }
 .brewin-lan-rules-words { margin-top: 14px; }
-.brewin-lan-rules-pre { white-space: pre-wrap; font-size: var(--font-ui-smaller); background: var(--background-secondary); border-radius: var(--radius-s); padding: 8px 10px; }
+.brewin-lan-rules-pre { margin: 4px 0; padding: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-interface); font-size: var(--font-ui-small); }
 body.is-phone .brewin-lan .brewin-lan-rules td .brewin-lan-rule { min-width: 44px; height: 44px; }
 .brewin-lan-rules-words .brewin-lan-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
@@ -849,17 +670,6 @@ body.is-phone .brewin-lan .brewin-lan-rules td .brewin-lan-rule { min-width: 44p
 .brewin-lan-colour-probe { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 /* ── Search ────────────────────────────────────────────────────────────────── */
-.brewin-lan-toolbar .brewin-lan-find {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-}
-body.is-phone .brewin-lan-toolbar .brewin-lan-find,
-body.is-phone .brewin-lan-toolbar .brewin-lan-add { width: 44px; height: 44px; }
 .brewin-lan-search-hit { display: flex; gap: 10px; align-items: center; }
 .brewin-lan-search-icon { color: var(--text-muted); display: flex; }
 .brewin-lan-search-detail { color: var(--text-muted); font-size: var(--font-ui-smaller); }
@@ -885,22 +695,11 @@ body.is-phone .brewin-lan-portpicks .brewin-lan-portpick { min-width: 44px; min-
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
 }
-.brewin-lan-profile-tools .brewin-lan-icon-btn.is-on { color: var(--interactive-accent); }
-body.is-mobile .brewin-lan-zoom-btn { width: 44px; height: 44px; }
-body.is-phone .brewin-lan-profile-tools .brewin-lan-icon-btn { min-width: 44px; min-height: 44px; }
+body.is-phone .brewin-lan-zoom button.brewin-lan-zoom-btn { width: 40px; height: 44px; }
 body.is-phone .brewin-lan-around .brewin-lan-chip { min-height: 44px; }
 
 /* ── Bulk edit ─────────────────────────────────────────────────────────────── */
-.brewin-lan-bulkbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin: -4px 0 10px;
-  padding: 6px 8px;
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-}
+.brewin-lan-bulkbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; }
 .brewin-lan-bulk-count { font-size: var(--font-ui-smaller); color: var(--text-muted); margin-right: auto; }
 .brewin-lan-cell-pick { width: 28px; }
 .brewin-lan-cell-pick input { margin: 0; }
@@ -911,14 +710,12 @@ body.is-phone .brewin-lan-cell-pick input { width: 24px; height: 24px; }
 .brewin-lan-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .brewin-lan-pick { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 body.is-phone .brewin-lan-pick { min-width: 44px; min-height: 44px; }
-body.is-phone .brewin-lan-tabs .brewin-lan-tab { min-width: 44px; justify-content: center; }
 body.is-phone .brewin-lan-check { min-height: 44px; }
 body.is-phone .brewin-lan-check input[type="checkbox"] { width: 24px; height: 24px; }
 body.is-phone .brewin-lan-modal .extra-setting-button { min-width: 44px; min-height: 44px; justify-content: center; }
 body.is-phone .brewin-lan-modal input.brewin-lan-modal-title { height: 44px; min-height: 44px; font-size: 16px; }
 body.is-phone .brewin-lan-issue-actions { flex-wrap: wrap; }
 body.is-phone .brewin-lan-issue-actions .brewin-lan-chip { min-height: 44px; }
-body.is-phone .brewin-lan-filterbar .brewin-lan-chip { min-height: 44px; }
 
 /* ── 1.8 subnet calculator ──────────────────────────────────────────────────── */
 .brewin-lan-calc { max-width: 980px; display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
@@ -926,17 +723,11 @@ body.is-phone .brewin-lan-filterbar .brewin-lan-chip { min-height: 44px; }
 .brewin-lan-calc-picks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--font-ui-smaller); }
 .brewin-lan-calc-out { display: flex; flex-direction: column; gap: 10px; }
 .brewin-lan-calc-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
-.brewin-lan-calc-card {
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.brewin-lan-calc-card { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-calc-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .brewin-lan-calc-cidr { font-size: 1.25em; font-weight: var(--font-semibold); margin-right: 4px; }
-.brewin-lan-calc-tag { cursor: default; border: 1px solid var(--background-modifier-border); border-radius: 999px; }
+.brewin-lan-calc-tag { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.brewin-lan-calc-tag + .brewin-lan-calc-tag::before { content: "· "; }
 .brewin-lan-calc-note { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .brewin-lan-calc-rows { display: flex; flex-direction: column; }
 .brewin-lan-calc-row { padding: 3px 4px; border-radius: var(--radius-s); cursor: pointer; }
@@ -975,21 +766,6 @@ body.is-phone .brewin-lan-calc-row { min-height: 44px; align-items: center; }
 body.is-phone .brewin-lan-calc .brewin-lan-calc-select { min-height: 44px; font-size: 16px; flex: 1 1 100%; }
 
 /* ── 1.9 several networks ───────────────────────────────────────────────────── */
-.brewin-lan-toolbar .brewin-lan-site-pick {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 44%;
-  font-weight: var(--font-semibold);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 999px;
-}
-.brewin-lan-toolbar .brewin-lan-site-pick.is-single { font-weight: var(--font-normal); color: var(--text-muted); }
-.brewin-lan-site-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.brewin-lan-site-caret { display: inline-flex; color: var(--text-muted); }
-.brewin-lan-site-pick .svg-icon { width: 14px; height: 14px; }
-body.is-phone .brewin-lan-toolbar .brewin-lan-site-pick { min-height: 44px; }
 
 /* Links to other networks: dashed, in the accent colour, and the stub says where. */
 .brewin-lan-edge.is-external { stroke: var(--interactive-accent); stroke-dasharray: 6 5; }
@@ -1016,7 +792,7 @@ body.is-phone .brewin-lan-toolbar .brewin-lan-site-pick { min-height: 44px; }
 .brewin-lan-overview-name { font-size: 17px; font-weight: 600; fill: var(--text-normal); font-family: var(--font-interface); }
 .brewin-lan-overview-meta { font-size: 13px; fill: var(--text-muted); font-family: var(--font-interface); }
 .brewin-lan-overview-mono { font-family: var(--font-monospace); font-size: 12px; }
-.brewin-lan-overview-links { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.brewin-lan-overview-links { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-overview-head { font-weight: var(--font-semibold); margin-bottom: 4px; }
 .brewin-lan-overview-hint { font-size: var(--font-ui-smaller); }
 .brewin-lan-overview-row { padding: 4px; border-radius: var(--radius-s); cursor: pointer; font-size: var(--font-ui-small); }
@@ -1028,18 +804,7 @@ body.is-phone .brewin-lan-overview-row { min-height: 44px; padding: 10px 6px; }
 .brewin-lan-site-problem { color: var(--text-error); font-size: var(--font-ui-smaller); min-height: 1.2em; }
 body.is-phone .brewin-lan-modal input.brewin-lan-modal-title { font-size: 16px; }
 .brewin-lan-overview-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-.brewin-lan-overview-card {
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  background: var(--background-secondary);
-  cursor: pointer;
-  min-height: 44px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--font-ui-small);
-}
+.brewin-lan-overview-card { display: flex; flex-direction: column; gap: 2px; min-height: 44px; padding: 8px 0 8px 10px; border-left: 2px solid var(--background-modifier-border); font-size: var(--font-ui-small); cursor: pointer; }
 .brewin-lan-overview-card.is-here { border-color: var(--interactive-accent); }
 .brewin-lan-overview-card:hover,
 .brewin-lan-overview-card:focus-visible { background: var(--background-modifier-hover); }
@@ -1056,7 +821,7 @@ body.is-phone .brewin-lan-modal input.brewin-lan-modal-title { font-size: 16px; 
 .brewin-lan-features { padding: 0.75em 0; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-feature-group { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .brewin-lan-feature-group .brewin-lan-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.brewin-lan-chip.brewin-lan-feature.is-on { background: var(--interactive-accent); color: var(--text-on-accent); border-color: var(--interactive-accent); }
+.brewin-lan-window button.brewin-lan-chip.brewin-lan-feature.is-on { background: color-mix(in srgb, var(--interactive-accent) 22%, transparent); border-color: var(--interactive-accent); }
 body.is-phone .brewin-lan-chip.brewin-lan-feature,
 body.is-phone .brewin-lan-l2 .brewin-lan-chip { min-height: 44px; }
 body.is-phone .brewin-lan-modal select.brewin-lan-select { font-size: 16px; min-height: 44px; }
@@ -1070,14 +835,14 @@ body.is-phone .brewin-lan-modal .brewin-lan-choice .setting-item-control { flex-
 .brewin-lan-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .brewin-lan-modal-blurb { color: var(--text-muted); font-size: var(--font-ui-small); margin-bottom: 8px; }
 .brewin-lan-l3 { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
-.brewin-lan-routes, .brewin-lan-trace { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 6px 10px; }
+.brewin-lan-routes, .brewin-lan-trace { padding: 4px 0; border-top: 1px solid var(--background-modifier-border); }
 .brewin-lan-routes summary, .brewin-lan-trace summary { cursor: pointer; font-size: var(--font-ui-small); color: var(--text-muted); padding: 2px 0; }
 .brewin-lan-route-lines { font-family: var(--font-monospace); font-size: var(--font-ui-smaller); white-space: pre; overflow-x: auto; margin: 6px 0; line-height: 1.5; }
 .brewin-lan-neighbour { display: flex; gap: 8px; font-size: var(--font-ui-smaller); padding: 2px 0; align-items: baseline; }
 .brewin-lan-neighbour-mark { white-space: nowrap; color: var(--color-green); }
 .brewin-lan-neighbour.is-down .brewin-lan-neighbour-mark { color: var(--text-error); }
 
-.brewin-lan-protocol { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.brewin-lan-protocol { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; padding: 2px 0 2px 10px; border-left: 2px solid var(--background-modifier-border); }
 .brewin-lan-protocol-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .brewin-lan-rows { display: flex; flex-direction: column; gap: 6px; }
 .brewin-lan-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: nowrap; }
@@ -1097,14 +862,16 @@ body.is-phone .brewin-lan-modal .brewin-lan-choice .setting-item-control { flex-
 .brewin-lan-verdict { display: flex; gap: 8px; align-items: baseline; margin: 8px 0 4px; font-size: var(--font-ui-small); }
 .brewin-lan-verdict.is-ok { color: var(--color-green); }
 .brewin-lan-verdict.is-bad { color: var(--text-error); }
-.brewin-lan-verdict-mark { font-weight: 600; }
+.brewin-lan-verdict-mark { display: inline-flex; align-self: center; flex: 0 0 auto; }
+.brewin-lan-verdict-mark svg { width: 18px; height: 18px; }
 .brewin-lan-health-controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
-.brewin-lan-segmented { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.brewin-lan-segmented .brewin-lan-chip.is-on { background: var(--interactive-accent); color: var(--text-on-accent); border-color: transparent; }
+.brewin-lan-segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--background-secondary); }
+.brewin-lan .brewin-lan-segmented button.brewin-lan-chip { border: none; border-radius: 4px; color: var(--text-muted); }
+.brewin-lan .brewin-lan-segmented button.brewin-lan-chip.is-on { background: var(--background-modifier-border); color: var(--text-normal); }
 .brewin-lan-trace { margin: 8px 0 12px; }
 .brewin-lan-trace-result { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .brewin-lan-hops { margin: 2px 0; padding-left: 22px; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); line-height: 1.6; }
-.brewin-lan-pill { font-size: 0.72em; border-radius: 999px; padding: 0 7px; margin-right: 6px; border: 1px solid var(--interactive-accent); color: var(--interactive-accent); }
+.brewin-lan-pill { font-size: 0.8em; border-radius: 4px; padding: 0 6px; margin-right: 6px; border: 1px solid var(--interactive-accent); color: var(--interactive-accent); }
 .brewin-lan-issue-text .brewin-lan-dot { margin-right: 6px; display: inline-block; vertical-align: middle; }
 
 body.is-phone .brewin-lan-row { flex-wrap: wrap; }
@@ -1117,16 +884,48 @@ body.is-phone .brewin-lan-chip.brewin-lan-adder,
 body.is-phone .brewin-lan-segmented .brewin-lan-chip,
 body.is-phone .brewin-lan-l3 .brewin-lan-chip { min-height: 44px; min-width: 44px; }
 body.is-phone .brewin-lan-routes summary, body.is-phone .brewin-lan-trace summary { min-height: 44px; display: flex; align-items: center; }
-body.is-phone .brewin-lan-issue-row { flex-direction: column; align-items: stretch; gap: 6px; }
-body.is-phone .brewin-lan-issue-row .brewin-lan-issue-actions { justify-content: flex-start; }
+body.is-phone .brewin-lan-issue-row { flex-direction: column; align-items: stretch; gap: 4px; }
 .brewin-lan-trace-result { font-size: var(--font-ui-small); }
 
 /* ── Customer reports (1.12) ──────────────────────────────────────────────────── */
-.brewin-lan-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 12px; margin-bottom: 8px; }
+.brewin-lan-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 12px; margin-bottom: 8px; }
 .brewin-lan-form-row { display: flex; flex-direction: column; gap: 3px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .brewin-lan-form-row input, .brewin-lan-wide { width: 100%; min-height: 32px; }
 .brewin-lan-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 12px; margin-bottom: 8px; }
-body.is-phone .brewin-lan-form-row input, body.is-phone .brewin-lan-wide { min-height: 44px; }
+body.is-phone .brewin-lan-form-row input, body.is-phone .brewin-lan-wide { min-height: 44px; font-size: 16px; }
+body.is-phone .brewin-lan-modal .brewin-lan-import-text { font-size: 16px; }
+body.is-phone .brewin-lan-calc-head { font-size: var(--font-ui-small); }
+
+/* ── The family look ────────────────────────────────────────────────────────
+   One slim bar, quiet rows, one accent. Colour and lettering come from the theme. */
+.brewin-lan-topbar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 4px; min-height: 44px; background: var(--background-primary); }
+.brewin-lan-topbar-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; }
+.brewin-lan-topbar button.brewin-lan-topbar-btn { flex: 0 0 auto; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.brewin-lan-topbar button.brewin-lan-topbar-add { margin-left: 4px; background: var(--interactive-accent); color: var(--text-on-accent); }
+.brewin-lan-topbar-btn svg { width: 18px; height: 18px; }
+body.is-phone .brewin-lan-topbar { min-height: 52px; gap: 0; }
+body.is-phone .brewin-lan-topbar button.brewin-lan-topbar-btn { width: 44px; height: 44px; }
+body.is-phone .brewin-lan-topbar-btn svg { width: 20px; height: 20px; }
+
+/* Windows come up from the bottom, with the main button always in reach. */
+.modal.brewin-lan-window > :is(.modal-header, .modal-title) { flex: 0 0 auto; }
+.modal.brewin-lan-window .brewin-lan-modal-buttons { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; padding: 12px 0; background: var(--modal-background, var(--background-primary)); border-top: 1px solid var(--background-modifier-border); }
+.modal.brewin-lan-window .modal-content { padding-bottom: 0; }
+body.is-phone .modal-container > .modal.brewin-lan-window { align-self: flex-end; width: 100%; max-width: 100%; margin: 0; border-radius: 12px 12px 0 0; }
+body.is-phone .modal.brewin-lan-window .modal-content > h3 { font-size: var(--font-ui-medium); margin: 0 0 8px; }
+body.is-phone .modal.brewin-lan-window .brewin-lan-modal-buttons button { flex: 1 1 0; min-width: 0; min-height: 48px; height: auto; margin: 0; padding: 4px 8px; line-height: 1.2; white-space: normal; }
+body.is-phone .modal.brewin-lan-window .brewin-lan-modal-buttons button.mod-cta { flex: 2 1 0; }
+body.is-phone .modal.brewin-lan-window .dropdown,
+body.is-phone .modal.brewin-lan-window input:is([type="text"], [type="date"], [type="time"], [type="search"]) { font-size: 16px; min-height: 44px; }
+/* A setting's name and its control share a line. */
+body.is-phone .modal.brewin-lan-window .setting-item.setting-item { flex-direction: row; align-items: center; }
+body.is-phone .modal.brewin-lan-window .setting-item-info { flex: 1 1 45%; }
+body.is-phone .modal.brewin-lan-window .setting-item.setting-item .setting-item-control { width: auto; min-width: 0; flex: 0 1 auto; max-width: 52%; }
+/* A date's calendar sits at the left of its box: the date starts after it. */
+.modal.brewin-lan-window input[type="date"] { padding-inline-start: 28px; }
+body.is-phone .brewin-lan button.brewin-lan-chip, body.is-phone .brewin-lan-window button.brewin-lan-chip { min-width: 44px; min-height: 44px; }
+body.is-phone .brewin-lan-tabs button.brewin-lan-tab { min-height: 44px; }
+body.is-phone .brewin-lan-topbar button.brewin-lan-pick-net { height: 44px; }
 
 /* The report note itself. It is handed to a customer, so it looks the same under any theme:
    white page, plain type, tables that fit the page, no editor marks. The page breaks are written into the note itself. */

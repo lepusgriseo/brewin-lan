@@ -1,3 +1,4 @@
+import { dressWindow, windowFoot } from "./ui";
 import { App, Modal, Notice } from "obsidian";
 import { DeviceType, typeLabel } from "./deviceTypes";
 import { inSubnet, ipToInt } from "./ip";
@@ -28,18 +29,17 @@ export class ImportModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.addClass("brewin-lan-modal", "brewin-lan-import");
-    contentEl.createEl("h3", { text: "Import from a scan" });
+    dressWindow(this);
+    contentEl.addClass("brewin-lan-import");
+    this.titleEl.setText("Import from a scan");
     contentEl.createDiv({
       cls: "brewin-lan-muted",
-      text: "Paste DHCP leases (dnsmasq or dhcpd), nmap output (normal or -oG), or the client list from your router's page. Hosts already in your notes are matched by MAC, then by address.",
+      text: "Paste DHCP leases, nmap output, or the client list from your router's page.",
     });
     const area = contentEl.createEl("textarea", { cls: "brewin-lan-import-text", attr: { rows: "6", placeholder: "1733488800 aa:bb:cc:dd:ee:ff 192.168.0.23 printer *", "aria-label": "Scan or lease list" } });
-    const read = contentEl.createDiv({ cls: "brewin-lan-modal-buttons" }).createEl("button", { text: "Read it", cls: "mod-cta" });
+    const read = contentEl.createEl("button", { text: "Read it", cls: "brewin-lan-chip" });
     const results = contentEl.createDiv({ cls: "brewin-lan-import-results" });
-    const footer = contentEl.createDiv({ cls: "brewin-lan-modal-buttons" });
-    footer.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-    const create = footer.createEl("button", { text: "Create notes", cls: "mod-cta" });
+    const create = windowFoot(this, "Create notes", () => void this.createNotes()).lastElementChild as HTMLButtonElement;
     create.disabled = true;
 
     const draw = () => {
@@ -106,7 +106,6 @@ export class ImportModal extends Modal {
       draw();
     });
 
-    create.addEventListener("click", () => void this.createNotes());
     window.setTimeout(() => area.focus(), 0);
   }
 

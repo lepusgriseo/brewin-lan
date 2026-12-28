@@ -61,7 +61,7 @@ tag on each link is the port.
 <details><summary>More</summary>
 
 - A second layout puts one band per VLAN.
-- **Neighbourhood** (◎) shows one device, its uplinks and what plugs into it.
+- **Show only what's around it**, in a device's ⋯ menu, shows one device, its uplinks and what plugs into it.
 - Save it as an SVG or a PNG.
 - On a phone, pinch to zoom.
 
@@ -88,7 +88,7 @@ Every address in a subnet: device, gateway, pool, reserved or free. Tap a free o
 
 ### Several networks
 
-Each network is a folder with its own devices, diagram and checks. The picker in the toolbar switches
+Each network is a folder with its own devices, diagram and checks. The network's name at the top switches
 between them, or opens one in its own tab.
 
 <details><summary>More</summary>

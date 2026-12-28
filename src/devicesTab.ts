@@ -1,6 +1,7 @@
 import { planSegmentMove, planUplinkMove } from "./bulk";
 import { panelPorts, runText } from "./runs";
 import { Notice, setIcon } from "obsidian";
+import { iconBtn } from "./bar";
 import { findType, typeIcon, typeLabel } from "./deviceTypes";
 import { compareIps } from "./ip";
 import { linkPorts, segmentKey, segmentLabel } from "./network";
@@ -16,9 +17,11 @@ export interface DeviceFilters {
   /** Ticking rows to change several at once. */
   selecting: boolean;
   picked: string[];
+  /** The type, segment, status and order pickers are unfolded. */
+  open: boolean;
 }
 
-export const DEFAULT_FILTERS: DeviceFilters = { search: "", type: "", segment: "", status: "", sort: "ip", selecting: false, picked: [] };
+export const DEFAULT_FILTERS: DeviceFilters = { search: "", type: "", segment: "", status: "", sort: "ip", selecting: false, picked: [], open: false };
 
 /** The inventory: every device, filterable, with the things worth scanning for in columns. */
 export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: DeviceFilters): void {
@@ -27,7 +30,23 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   const search = bar.createEl("input", { type: "search", cls: "brewin-lan-search", placeholder: "Search name, address, MAC…" });
   search.value = filters.search;
 
-  const typeSelect = bar.createEl("select");
+  const chosen = [filters.type, filters.segment, filters.status].filter(Boolean).length;
+  const filterBtn = iconBtn(bar, "sliders-horizontal", "Filter and sort", () => {
+    filters.open = !filters.open;
+    fold.toggleClass("is-open", filters.open);
+    filterBtn.setAttr("aria-expanded", String(filters.open));
+  }, "brewin-lan-bar-btn");
+  filterBtn.setAttr("aria-expanded", String(filters.open));
+  filterBtn.toggleClass("is-on", chosen > 0);
+  const selectBtn = iconBtn(bar, filters.selecting ? "x" : "list-checks", filters.selecting ? "Stop selecting" : "Select several devices to change at once", () => {
+    filters.selecting = !filters.selecting;
+    filters.picked = [];
+    ctx.refresh();
+  }, "brewin-lan-bar-btn");
+  selectBtn.toggleClass("is-on", filters.selecting);
+  const fold = root.createDiv({ cls: "brewin-lan-fold" + (filters.open ? " is-open" : "") });
+
+  const typeSelect = fold.createEl("select", { cls: "dropdown", attr: { "aria-label": "Type" } });
   typeSelect.createEl("option", { value: "", text: "Any type" });
   for (const type of ctx.settings.deviceTypes) {
     if (!ctx.net.devices.some((d) => d.type === type.id)) continue;
@@ -35,25 +54,22 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   }
   typeSelect.value = filters.type;
 
-  const segSelect = bar.createEl("select");
+  const segSelect = fold.createEl("select", { cls: "dropdown", attr: { "aria-label": "Segment" } });
   segSelect.createEl("option", { value: "", text: "Any segment" });
   ctx.net.segments.forEach((s) => segSelect.createEl("option", { value: segmentKey(s), text: segmentLabel(s) }));
   segSelect.createEl("option", { value: "::none", text: "No segment" });
   segSelect.value = filters.segment;
 
-  const statusSelect = bar.createEl("select");
+  const statusSelect = fold.createEl("select", { cls: "dropdown", attr: { "aria-label": "Status" } });
   statusSelect.createEl("option", { value: "", text: "Any status" });
   ["active", "planned", "offline", "retired"].forEach((s) => statusSelect.createEl("option", { value: s, text: s }));
   statusSelect.value = filters.status;
 
-  const count = bar.createSpan({ cls: "brewin-lan-filter-count" });
-  const selectBtn = bar.createEl("button", { cls: "brewin-lan-chip" + (filters.selecting ? " is-cta" : ""), text: filters.selecting ? "Done" : "Select" });
-  selectBtn.setAttr("aria-label", filters.selecting ? "Stop selecting" : "Select several devices to move at once");
-  selectBtn.addEventListener("click", () => {
-    filters.selecting = !filters.selecting;
-    filters.picked = [];
-    ctx.refresh();
-  });
+  const sortSelect = fold.createEl("select", { cls: "dropdown", attr: { "aria-label": "Order" } });
+  for (const [v, t] of [["ip", "By address"], ["name", "By name"], ["type", "By type"], ["status", "By status"]]) sortSelect.createEl("option", { value: v, text: t });
+  sortSelect.value = filters.sort;
+
+  const count = root.createDiv({ cls: "brewin-lan-filter-count" });
   const bulkBar = filters.selecting ? root.createDiv({ cls: "brewin-lan-bulkbar" }) : null;
 
   const table = root.createEl("table", { cls: "brewin-lan-table brewin-lan-device-table" });
@@ -61,7 +77,7 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   // `secondary` columns are dropped on a narrow screen rather than pushing the table into a
   // sideways scroll — a phone can spare the MAC and the room, not the address.
   const columns: { label: string; sort?: DeviceFilters["sort"]; secondary?: boolean }[] = [
-    ...(filters.selecting ? [{ label: "✓" }] : []),
+    ...(filters.selecting ? [{ label: "" }] : []),
     { label: "" },
     { label: "Device", sort: "name" },
     { label: "Type", sort: "type" },
@@ -71,6 +87,7 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
     { label: "Plugged into" },
     { label: "Where", secondary: true },
     { label: "Status", sort: "status" },
+    { label: "" },
   ];
   const body = table.createEl("tbody");
 
@@ -141,7 +158,8 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   const draw = (): void => {
     body.empty();
     const rows = select(ctx, filters);
-    count.setText(`${rows.length} of ${ctx.net.devices.length}`);
+    count.setText(rows.length === ctx.net.devices.length ? `${rows.length} devices` : `${rows.length} of ${ctx.net.devices.length} devices`);
+    filterBtn.toggleClass("is-on", !!(filters.type || filters.segment || filters.status));
     if (rows.length === 0) {
       body.createEl("tr").createEl("td", { attr: { colspan: String(columns.length) }, cls: "brewin-lan-muted", text: "Nothing matches." });
       return;
@@ -175,10 +193,6 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
       const nameCell = tr.createEl("td", { cls: "brewin-lan-cell-name" });
       const link = nameCell.createSpan({ cls: "brewin-lan-link", text: device.title });
       link.addEventListener("click", () => ctx.open(device.path));
-      const locate = nameCell.createSpan({ cls: "brewin-lan-locate", text: "◎" });
-      locate.setAttr("aria-label", "Show on the diagram");
-      locate.setAttr("title", "Show on the diagram");
-      locate.addEventListener("click", () => ctx.focus(device.path));
 
       const typeCell = tr.createEl("td", { cls: "brewin-lan-cell-type" });
       typeCell.createSpan({ text: typeLabel(device.type, ctx.settings.deviceTypes) });
@@ -189,7 +203,7 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
 
       const addressCell = tr.createEl("td", { cls: "brewin-lan-mono brewin-lan-cell-address" });
       const addressed = device.ifaces.filter((i) => i.ip !== null);
-      if (addressed.length === 0) addressCell.createSpan({ cls: "brewin-lan-muted", text: "—" });
+      if (addressed.length === 0) addressCell.createSpan({ cls: "brewin-lan-muted", text: "no address" });
       addressed.forEach((iface, i) => {
         if (i > 0) addressCell.createEl("br");
         addressCell.createSpan({ text: iface.prefix === null ? (iface.ip as string) : `${iface.ip}/${iface.prefix}` });
@@ -198,14 +212,14 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
 
       const segCell = tr.createEl("td", { cls: "brewin-lan-cell-segment" });
       const segments = [...new Set(ctx.net.placements.filter((p) => p.device.path === device.path && p.segment).map((p) => p.segment))];
-      if (segments.length === 0) segCell.createSpan({ cls: "brewin-lan-muted", text: "—" });
+      if (segments.length === 0) segCell.addClass("is-empty");
       segments.forEach((segment) => {
         const chip = segCell.createDiv({ cls: "brewin-lan-segchip" });
         chip.createSpan({ cls: "brewin-lan-swatch" }).style.background = ctx.colourOf(segment);
         chip.createSpan({ text: segment ? segmentLabel(segment) : "" });
       });
 
-      tr.createEl("td", { cls: "brewin-lan-mono brewin-lan-col-secondary", text: device.ifaces.find((i) => i.mac)?.mac ?? "—" });
+      tr.createEl("td", { cls: "brewin-lan-mono brewin-lan-col-secondary", text: device.ifaces.find((i) => i.mac)?.mac ?? "" });
 
       const uplinkCell = tr.createEl("td", { cls: "brewin-lan-cell-uplink" });
       if (device.uplink) {
@@ -218,12 +232,12 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
           uplinkCell.createSpan({ cls: "brewin-lan-broken", text });
         }
       } else {
-        uplinkCell.createSpan({ cls: "brewin-lan-muted", text: "—" });
         uplinkCell.addClass("is-empty");
       }
 
-      tr.createEl("td", { cls: "brewin-lan-col-secondary", text: device.location ?? "—" });
+      tr.createEl("td", { cls: "brewin-lan-col-secondary", text: device.location ?? "" });
       tr.createEl("td", { cls: "brewin-lan-cell-status" }).createSpan({ cls: `brewin-lan-status is-${device.status}`, text: device.status });
+      iconBtn(tr.createEl("td", { cls: "brewin-lan-cell-locate" }), "locate-fixed", `Show ${device.title} on the map`, () => ctx.focus(device.path), "brewin-lan-locate");
     }
   };
 
@@ -234,6 +248,7 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
     if (filters.sort === column.sort) th.addClass("is-sorted");
     th.addEventListener("click", () => {
       filters.sort = column.sort as DeviceFilters["sort"];
+      sortSelect.value = filters.sort;
       head.findAll("th").forEach((el) => el.removeClass("is-sorted"));
       th.addClass("is-sorted");
       draw();
@@ -255,6 +270,10 @@ export function renderDevices(root: HTMLElement, ctx: ViewContext, filters: Devi
   });
   statusSelect.addEventListener("change", () => {
     filters.status = statusSelect.value;
+    draw();
+  });
+  sortSelect.addEventListener("change", () => {
+    filters.sort = sortSelect.value as DeviceFilters["sort"];
     draw();
   });
 

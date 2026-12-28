@@ -4,4 +4,7 @@ main.js
 # This device's own settings, not part of the plugin.
 data.json
 data.json.bak
+# Built from the vault's own notes: private.
+index/
+mapcache/
 *.log

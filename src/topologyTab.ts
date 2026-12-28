@@ -1,8 +1,8 @@
 import { neighbourhood, subNetwork } from "./neighbourhood";
-import { saveDiagram } from "./topoExport";
 import { recentChanges } from "./changelog";
 import { cableRuns, runText } from "./runs";
-import { Menu, setIcon } from "obsidian";
+import { setIcon } from "obsidian";
+import { iconBtn, moreBtn } from "./bar";
 import { findType, isManageable, typeIcon, typeLabel } from "./deviceTypes";
 import { Network, segmentKey, segmentLabel } from "./network";
 import { PortModal } from "./portModal";
@@ -33,6 +33,10 @@ export interface TopoState {
   fitted: boolean;
   /** A device path: draw only its neighbourhood (its uplinks to the top, and what plugs into it). */
   around: string | null;
+  /** Panned or zoomed by hand since the last fit: a new width leaves it where it was put. */
+  moved?: boolean;
+  /** The VLAN names are unfolded under the map. */
+  legend?: boolean;
 }
 
 /** The part of the network the diagram draws: all of it, or one device's neighbourhood. */
@@ -73,7 +77,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
   if (topo.nodes.length === 0) {
     stage.createDiv({
       cls: "brewin-lan-empty",
-      text: "No devices yet. Press ＋ Device to add the router, then hang things off it.",
+      text: "No devices yet. Add the router with ＋, then hang things off it.",
     });
   }
 
@@ -183,7 +187,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
       // A device in another network: says which, and opens it there.
       const ext = node.external;
       el.addClass("is-external");
-      label.createDiv({ cls: "brewin-lan-node-ip brewin-lan-node-site", text: `${ext.dir === "out" ? "↗" : "↙"} ${ext.siteName}` });
+      label.createDiv({ cls: "brewin-lan-node-ip brewin-lan-node-site", text: `in ${ext.siteName}` });
       const what = ext.dir === "out" ? `${node.title} in ${ext.siteName}, the uplink from this network` : `${node.title} in ${ext.siteName}, which plugs in here`;
       el.setAttr("aria-label", `${what}. Open ${ext.siteName}.`);
       el.setAttr("title", `${what}\nTap to open ${ext.siteName}`);
@@ -204,7 +208,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
     }
 
     const detail = [typeLabel(node.type, ctx.settings.deviceTypes), node.ip ?? "no address", node.segment ? segmentLabel(node.segment) : "no segment"];
-    el.setAttr("aria-label", `${node.title} — ${detail.join(" · ")}`);
+    el.setAttr("aria-label", `${node.title}: ${detail.join(" · ")}`);
     el.setAttr("title", `${node.title}\n${detail.join("\n")}`);
 
     if (node.device) {
@@ -235,23 +239,7 @@ export function renderTopology(root: HTMLElement, ctx: ViewContext, state: TopoS
   });
 
   const { fit } = bindPanZoom(stage, world, state, topo, () => updateZoomReadout(stage, state));
-  renderZoomControls(stage, world, state, fit, onToggleMode, !ctx.settings.exportsOn ? null : (e) => {
-    const menu = new Menu();
-    for (const format of ["png", "svg"] as const) {
-      menu.addItem((i) =>
-        i
-          .setTitle(format === "png" ? "Save as PNG (for notes and reviews)" : "Save as SVG (sharp at any size)")
-          .setIcon(format === "png" ? "image" : "file-code")
-          .onClick(() => {
-            void saveDiagram(wrap, ctx, topo, state.mode, format).then((path) => {
-              if (path) ctx.open(path);
-            });
-          })
-      );
-    }
-    menu.showAtMouseEvent(e);
-  });
-  renderLegend(wrap, ctx, state);
+  renderControls(wrap, stage, world, ctx, state, fit, onToggleMode);
 
   const selected = state.selected === null ? null : ctx.net.byPath.get(state.selected) ?? null;
   if (selected) {
@@ -276,6 +264,8 @@ function keepInView(stage: HTMLElement, world: HTMLElement, state: TopoState, no
 
 function applyTransform(world: HTMLElement, state: TopoState): void {
   world.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+  // Zoomed out, the names shrink less than the map does, so they can still be read.
+  world.style.setProperty("--brewin-lan-label", String(Math.min(1.6, Math.max(1, 0.8 / state.zoom))));
 }
 
 function viewOf(state: TopoState): Viewport {
@@ -285,6 +275,7 @@ function viewOf(state: TopoState): Viewport {
 function store(state: TopoState, view: Viewport, world: HTMLElement, onChange: () => void): void {
   state.pan = view.pan;
   state.zoom = view.zoom;
+  state.moved = true;
   applyTransform(world, state);
   onChange();
 }
@@ -311,31 +302,28 @@ function bindPanZoom(stage: HTMLElement, world: HTMLElement, state: TopoState, t
     const view = fitView(inflate(topo.bounds, 64, 54), sizeOf(), { padding: 24 });
     if (!view) return false;
     store(state, view, world, onChange);
+    state.moved = false;
     return true;
   };
 
-  if (state.fitted) {
-    applyTransform(world, state);
-  } else {
-    // Fit as soon as the stage has a size. On mobile the first paint reports zero width, and a
-    // fit against that would leave the diagram parked in the corner.
-    const observer = new ResizeObserver(() => {
-      if (state.fitted) {
-        observer.disconnect();
-        return;
-      }
-      if (fit()) {
-        state.fitted = true;
-        observer.disconnect();
-      }
-    });
-    // No fit yet: the legend and the profile panel are added below the stage after this returns, and
-    // shrink it. Fitting now fitted a taller stage than the one shown, so the bottom row of devices
-    // landed under the legend. The observer's first report comes after layout, at the real size.
-    observer.observe(stage);
-    // Belt and braces: never leave an observer watching a pane that never gets a size.
-    window.setTimeout(() => observer.disconnect(), 10_000);
-  }
+  // Fit once the stage has a size (on a phone the first paint reports none), and again when its
+  // width changes, as when the phone is turned, unless the map has been moved by hand since.
+  // The observer's first report comes after layout, when the strip and the profile have taken their room.
+  if (state.fitted) applyTransform(world, state);
+  let width = state.fitted ? null : 0;
+  const observer = new ResizeObserver(() => {
+    if (!stage.isConnected) {
+      observer.disconnect();
+      return;
+    }
+    const now = Math.round(sizeOf().width);
+    if (now === 0 || now === width) return;
+    const first = width === null;
+    width = now;
+    if (first || (state.fitted && state.moved)) return;
+    if (fit()) state.fitted = true;
+  });
+  observer.observe(stage);
 
   stage.addEventListener("dblclick", (e) => {
     if ((e.target as HTMLElement).closest(".brewin-lan-node")) return;
@@ -409,6 +397,7 @@ function bindPanZoom(stage: HTMLElement, world: HTMLElement, state: TopoState, t
 
     if (!dragging && travelled > DRAG_THRESHOLD) {
       dragging = true;
+      state.moved = true;
       suppressClick = true;
       // Now that it is definitely a drag, follow the finger even when it leaves the stage.
       try {
@@ -480,76 +469,64 @@ function bindPanZoom(stage: HTMLElement, world: HTMLElement, state: TopoState, t
 }
 
 /**
- * The zoom controls.
+ * The strip under the map: zoom, layout, and the VLANs, which unfold from their own button.
  *
  * Buttons rather than gestures alone: a pinch is fiddly on a small screen with one hand, a
  * trackpad's pinch is not always delivered as a wheel event, and "fit" is otherwise a double-tap
- * nobody would guess. They sit over the stage, thumb-sized on mobile.
+ * nobody would guess. They sit below the map, so nothing covers a device.
  */
-function renderZoomControls(
-  stage: HTMLElement,
-  world: HTMLElement,
-  state: TopoState,
-  fit: () => void,
-  onToggleMode: () => void,
-  onExport: ((e: MouseEvent) => void) | null
-): void {
-  const box = stage.createDiv({ cls: "brewin-lan-zoom" });
-  const level = () => `${Math.round(state.zoom * 100)}%`;
-  let readout: HTMLElement | null = null;
-  const update = (): void => readout?.setText(level());
-
-  const button = (label: string, icon: string, onClick: (e: MouseEvent) => void): void => {
-    const el = box.createEl("button", { cls: "brewin-lan-zoom-btn" });
-    setIcon(el, icon);
-    el.setAttr("aria-label", label);
-    el.setAttr("title", label);
-    // Pointer events on the stage would otherwise read a tap on the button as the start of a pan.
-    el.addEventListener("pointerdown", (e) => e.stopPropagation());
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      onClick(e);
-      update();
-    });
-  };
-
+function renderControls(wrap: HTMLElement, stage: HTMLElement, world: HTMLElement, ctx: ViewContext, state: TopoState, fit: () => void, onToggleMode: () => void): void {
+  const strip = wrap.createDiv({ cls: "brewin-lan-mapstrip" });
+  const box = strip.createDiv({ cls: "brewin-lan-zoom" });
   const sizeOf = () => {
     const rect = stage.getBoundingClientRect();
     return { width: rect.width, height: rect.height };
   };
-
-  button("Zoom in", "plus", () => store(state, zoomStep(viewOf(state), 1, sizeOf()), world, update));
-  readout = box.createDiv({ cls: "brewin-lan-zoom-level", text: level() });
-  button("Zoom out", "minus", () => store(state, zoomStep(viewOf(state), -1, sizeOf()), world, update));
-  button("Fit the whole network", "maximize", () => {
+  const update = (): void => updateZoomReadout(stage, state);
+  const step = (by: 1 | -1) => () => store(state, zoomStep(viewOf(state), by, sizeOf()), world, update);
+  const cls = "brewin-lan-zoom-btn";
+  iconBtn(box, "minus", "Zoom out", step(-1), cls);
+  box.createDiv({ cls: "brewin-lan-zoom-level", text: `${Math.round(state.zoom * 100)}%` });
+  iconBtn(box, "plus", "Zoom in", step(1), cls);
+  iconBtn(box, "maximize", "Fit the whole network", () => {
     fit();
     update();
+  }, cls);
+  const tree = state.mode === "tree";
+  iconBtn(box, tree ? "rows-3" : "git-fork", tree ? "Show as VLAN bands" : "Show as a tree", onToggleMode, cls);
+
+  const key = strip.createEl("button", { cls: "clickable-icon brewin-lan-key", attr: { "aria-label": "Show the VLANs", "aria-expanded": String(!!state.legend) } });
+  for (const segment of ctx.net.segments.slice(0, 5)) key.createSpan({ cls: "brewin-lan-swatch" }).style.background = ctx.colourOf(segment);
+  key.createSpan({ text: "VLANs" });
+  key.addEventListener("click", () => {
+    state.legend = !state.legend;
+    legend.toggleClass("is-open", state.legend);
+    key.setAttr("aria-expanded", String(state.legend));
   });
-  // The layout lives with the other ways of looking at the diagram, not in the toolbar.
-  box.createDiv({ cls: "brewin-lan-zoom-sep" });
-  button(state.mode === "tree" ? "Show as VLAN bands" : "Show as a tree", state.mode === "tree" ? "rows-3" : "git-fork", onToggleMode);
-  if (onExport) button("Save the diagram as an image", "image-down", onExport);
+  const legend = renderLegend(strip, ctx, state);
 }
 
-function renderLegend(wrap: HTMLElement, ctx: ViewContext, state: TopoState): void {
-  const legend = wrap.createDiv({ cls: "brewin-lan-legend" });
+function renderLegend(wrap: HTMLElement, ctx: ViewContext, state: TopoState): HTMLElement {
+  // A VLAN picked out on the map keeps its name in sight.
+  const legend = wrap.createDiv({ cls: "brewin-lan-legend" + (state.legend || state.highlight ? " is-open" : "") });
   for (const segment of ctx.net.segments) {
     const key = segmentKey(segment);
     const count = ctx.net.placements.filter((p) => p.segment !== null && segmentKey(p.segment) === key).length;
-    const chip = legend.createDiv({ cls: "brewin-lan-legend-chip" + (state.highlight === key ? " is-on" : "") });
+    const chip = legend.createEl("button", { cls: "brewin-lan-legend-chip" + (state.highlight === key ? " is-on" : "") });
     chip.createSpan({ cls: "brewin-lan-swatch" }).style.background = ctx.colourOf(segment);
     chip.createSpan({ text: segmentLabel(segment) });
     chip.createSpan({ cls: "brewin-lan-legend-count", text: String(count) });
-    chip.setAttr("role", "button");
     chip.setAttr("aria-label", `Highlight ${segmentLabel(segment)}`);
+    chip.setAttr("aria-pressed", String(state.highlight === key));
     chip.addEventListener("click", () => {
       state.highlight = state.highlight === key ? null : key;
       ctx.refresh();
     });
   }
   if (ctx.net.segments.length === 0) {
-    legend.createSpan({ cls: "brewin-lan-legend-empty", text: "No VLANs or subnets defined yet — add one from ＋." });
+    legend.createSpan({ cls: "brewin-lan-legend-empty", text: "No VLANs or subnets yet. Add one with ＋." });
   }
+  return legend;
 }
 
 /** The device profile: everything the notes know, in one panel, with the fixes one click away. */
@@ -574,22 +551,24 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device, stat
       .join(" · "),
   });
   const tools = head.createDiv({ cls: "brewin-lan-profile-tools" });
-  const edit = tools.createEl("button", { cls: "brewin-lan-icon-btn" });
-  setIcon(edit, "pencil");
-  edit.setAttr("aria-label", `Edit ${device.title}`);
-  edit.addEventListener("click", () => ctx.edit(device));
-  const around = tools.createEl("button", { cls: "brewin-lan-icon-btn" + (state.around === device.path ? " is-on" : "") });
-  setIcon(around, "focus");
-  around.setAttr("aria-label", state.around === device.path ? "Show the whole network" : `Show only what's around ${device.title}`);
-  around.addEventListener("click", () => {
-    state.around = state.around === device.path ? null : device.path;
-    state.fitted = false;
+  iconBtn(tools, "pencil", `Edit ${device.title}`, () => ctx.edit(device), "brewin-lan-icon-btn");
+  const only = state.around === device.path;
+  moreBtn(tools, `More for ${device.title}`, () => [
+    { title: "Open the note", icon: "file-text", run: () => ctx.open(device.path) },
+    {
+      title: only ? "Show the whole network" : "Show only what's around it",
+      icon: "focus",
+      run: () => {
+        state.around = only ? null : device.path;
+        state.fitted = false;
+        ctx.refresh();
+      },
+    },
+  ], "brewin-lan-icon-btn");
+  iconBtn(tools, "x", "Close", () => {
+    state.selected = null;
     ctx.refresh();
-  });
-  const open = tools.createEl("button", { cls: "brewin-lan-icon-btn" });
-  setIcon(open, "file-text");
-  open.setAttr("aria-label", `Open ${device.title}'s note`);
-  open.addEventListener("click", () => ctx.open(device.path));
+  }, "brewin-lan-icon-btn");
 
   // Interfaces
   const table = panel.createEl("table", { cls: "brewin-lan-table brewin-lan-iface-table" });
@@ -634,7 +613,7 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device, stat
     ].filter(Boolean);
     if (ends.length) uplinkRow.createSpan({ cls: "brewin-lan-muted", text: ` · ${ends.join(" ⇄ ")}` });
   } else {
-    uplinkRow.createSpan({ cls: "brewin-lan-muted", text: device.uplink ? `${device.uplink} — no such device` : "none" });
+    uplinkRow.createSpan({ cls: "brewin-lan-muted", text: device.uplink ? `${device.uplink}: no such device` : "none" });
   }
   // The cable, end to end, when anything about it is written down.
   const run = device.cable || device.patch ? cableRuns(ctx.net).find((r) => r.device.path === device.path) : undefined;
@@ -664,7 +643,7 @@ function renderProfile(wrap: HTMLElement, ctx: ViewContext, device: Device, stat
     box.createDiv({ cls: "brewin-lan-k", text: "Changes" });
     for (const c of recentChanges(device.changes, 5)) {
       const row = box.createDiv({ cls: "brewin-lan-change" });
-      row.createSpan({ cls: "brewin-lan-change-date", text: c.date ?? "—" });
+      row.createSpan({ cls: "brewin-lan-change-date", text: c.date ?? "" });
       row.createSpan({ text: c.text });
     }
     if (device.changes.length > 5) {
@@ -721,7 +700,7 @@ function renderLayer3(panel: HTMLElement, ctx: ViewContext, device: Device): voi
   details.createEl("summary", { text: `Routing table · ${lines.length} route${lines.length === 1 ? "" : "s"}${neighbours.length ? ` · ${up} of ${neighbours.length} neighbour${neighbours.length === 1 ? "" : "s"} up` : ""}` });
   for (const n of neighbours) {
     const row = details.createDiv({ cls: "brewin-lan-neighbour" + (n.ok ? "" : " is-down") });
-    row.createSpan({ cls: "brewin-lan-neighbour-mark", text: n.ok ? "✓ up" : "✗ down" });
+    row.createSpan({ cls: "brewin-lan-neighbour-mark", text: n.ok ? "up" : "down" });
     row.createSpan({ text: n.text });
   }
   const table = details.createDiv({ cls: "brewin-lan-route-lines" });
@@ -734,7 +713,7 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
   const count = device.ports;
   const box = panel.createDiv({ cls: "brewin-lan-ports" });
   const head = box.createDiv({ cls: "brewin-lan-ports-head" });
-  head.createSpan({ text: count === null ? "Ports (count not recorded)" : `Ports — ${count}` });
+  head.createSpan({ text: count === null ? "Ports (count not recorded)" : `${count} port${count === 1 ? "" : "s"}` });
   // The inventory as a datasheet would put it: "8 × 1G RJ45 · 3 × 1G/2.5G RJ45 · 1 × 10G SFP+".
   const tallies = portTallies(device).filter((p) => p.speeds.length || p.connector || p.medium);
   if (tallies.length) head.createSpan({ cls: "brewin-lan-muted", text: ` · ${tallies.map(describeTally).join(" · ")}` });
@@ -816,7 +795,7 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
     ].filter(Boolean);
     cell.setAttr(
       "title",
-      `Port ${port}${on.length ? ` — ${on.map((d) => d.title).join(", ")}` : " — free"}${bits.length ? `\n${bits.join("\n")}` : ""}\n\nClick to edit`
+      `Port ${port}${on.length ? `: ${on.map((d) => d.title).join(", ")}` : ", free"}${bits.length ? `\n${bits.join("\n")}` : ""}\n\nClick to edit`
     );
     cell.addEventListener("click", () => new PortModal(ctx.app, ctx.store, device, port, () => ctx.refresh()).open());
   }
@@ -830,6 +809,6 @@ function renderPortMap(panel: HTMLElement, ctx: ViewContext, device: Device): vo
 
 /** Keeps the readout honest when the zoom changes by gesture rather than by button. */
 function updateZoomReadout(stage: HTMLElement, state: TopoState): void {
-  const readout = stage.querySelector(".brewin-lan-zoom-level");
+  const readout = stage.parentElement?.querySelector(".brewin-lan-zoom-level");
   if (readout) readout.textContent = `${Math.round(state.zoom * 100)}%`;
 }

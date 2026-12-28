@@ -17,16 +17,14 @@ export interface ExportState {
 export function renderExport(root: HTMLElement, ctx: ViewContext, state: ExportState): void {
   const bar = root.createDiv({ cls: "brewin-lan-filterbar" });
 
-  const select = bar.createEl("select");
+  const select = bar.createEl("select", { cls: "dropdown brewin-lan-export-pick", attr: { "aria-label": "What to export" } });
   (Object.keys(EXPORT_LABELS) as ExportFormat[]).forEach((format) => select.createEl("option", { value: format, text: EXPORT_LABELS[format] }));
   select.value = state.format;
 
   const plannedLabel = bar.createEl("label", { cls: "brewin-lan-check" });
   const planned = plannedLabel.createEl("input", { type: "checkbox" });
   planned.checked = state.includePlanned;
-  plannedLabel.createSpan({ text: "include planned kit" });
-
-  bar.createSpan({ cls: "brewin-lan-filter-count", text: `domain: ${ctx.settings.lanDomain}` });
+  plannedLabel.createSpan({ text: "Include planned devices" });
 
   const body = root.createDiv({ cls: "brewin-lan-exportbody" });
 
@@ -35,10 +33,10 @@ export function renderExport(root: HTMLElement, ctx: ViewContext, state: ExportS
     const result = runExport(state.format, ctx.net, { domain: ctx.settings.lanDomain, includePlanned: state.includePlanned });
 
     const actions = body.createDiv({ cls: "brewin-lan-exportactions" });
-    actions.createSpan({ cls: "brewin-lan-filter-count", text: `${result.count} line${result.count === 1 ? "" : "s"}` });
+    actions.createSpan({ cls: "brewin-lan-filter-count", text: `${result.count} line${result.count === 1 ? "" : "s"} · ${ctx.settings.lanDomain}` });
     actions.createEl("button", { text: "Copy", cls: "mod-cta" }).addEventListener("click", () => {
       void navigator.clipboard.writeText(result.text).then(
-        () => new Notice(`${EXPORT_LABELS[state.format]} copied — ${result.count} lines.`),
+        () => new Notice(`${EXPORT_LABELS[state.format]} copied, ${result.count} lines.`),
         () => new Notice("Couldn't reach the clipboard.")
       );
     });

@@ -5,6 +5,7 @@ import { Network } from "./network";
 import { BgpConfig, EigrpConfig, l3Ifaces, OspfConfig, prefixOf, Redist, REDISTRIBUTABLE, Routing } from "./routing";
 import { ipToInt } from "./ip";
 import { Device } from "./types";
+import { dressWindow, windowFoot } from "./ui";
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const num = (text: string): number | null => (/^\s*\d+\s*$/.test(text) ? Number(text) : null);
@@ -25,7 +26,8 @@ export class RoutingModal extends Modal {
   }
 
   onOpen(): void {
-    this.contentEl.addClass("brewin-lan-modal", "brewin-lan-routing-modal");
+    dressWindow(this);
+    this.contentEl.addClass("brewin-lan-routing-modal");
     this.draw();
   }
 
@@ -36,9 +38,9 @@ export class RoutingModal extends Modal {
 
   private draw(): void {
     const el = this.contentEl;
-    const scroll = this.modalEl.scrollTop;
+    const scroll = el.scrollTop;
     el.empty();
-    el.createEl("h3", { text: `Routing on ${this.device.title}` });
+    this.titleEl.setText(`Routing on ${this.device.title}`);
     el.createDiv({ cls: "brewin-lan-modal-blurb", text: "Networks can be written as 10.0.12.0/30, with a wildcard (10.0.12.0 0.0.0.3) or a netmask, or as a VLAN's name." });
 
     // ── Static routes ──
@@ -63,10 +65,8 @@ export class RoutingModal extends Modal {
     this.drawEigrp(el);
     this.drawBgp(el);
 
-    const buttons = el.createDiv({ cls: "brewin-lan-modal-buttons" });
-    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-    buttons.createEl("button", { text: "Save", cls: "mod-cta" }).addEventListener("click", () => void this.save());
-    this.modalEl.scrollTop = scroll;
+    windowFoot(this, "Save", () => void this.save());
+    el.scrollTop = scroll;
   }
 
   private protocolToggle(el: HTMLElement, name: string, desc: string, on: boolean, toggle: (on: boolean) => void): void {
@@ -279,7 +279,7 @@ export function remove(parent: HTMLElement, label: string, onClick: () => void):
 }
 
 export function adder(parent: HTMLElement, text: string, onClick: () => void): void {
-  const b = parent.createEl("button", { cls: "brewin-lan-chip brewin-lan-adder", text: `＋ ${text}` });
+  const b = parent.createEl("button", { cls: "brewin-lan-chip brewin-lan-adder", text: text });
   b.addEventListener("click", (e) => {
     e.preventDefault();
     onClick();

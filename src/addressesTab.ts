@@ -18,7 +18,7 @@ export function renderAddresses(root: HTMLElement, ctx: ViewContext, state: Addr
     const empty = root.createDiv({ cls: "brewin-lan-empty" });
     empty.createDiv({ text: "No VLANs or subnets defined yet." });
     empty
-      .createEl("button", { text: "＋ Define one", cls: "mod-cta" })
+      .createEl("button", { text: "Define one", cls: "mod-cta" })
       .addEventListener("click", () => new SegmentModal(ctx.app, ctx.store, () => ctx.refresh(), ctx.net.site).open());
     return;
   }
@@ -47,18 +47,9 @@ export function renderAddresses(root: HTMLElement, ctx: ViewContext, state: Addr
   if (current.path) titleLink.addEventListener("click", () => ctx.open(current.path as string));
   title.createSpan({ cls: "brewin-lan-mono brewin-lan-muted", text: current.cidrText || "no CIDR" });
 
-  const facts = header.createDiv({ cls: "brewin-lan-facts" });
-  const fact = (label: string, value: string): void => {
-    const box = facts.createDiv({ cls: "brewin-lan-fact" });
-    box.createDiv({ cls: "brewin-lan-fact-value", text: value });
-    box.createDiv({ cls: "brewin-lan-fact-label", text: label });
-  };
-  fact("usable", String(stats.usable));
-  fact("documented", String(stats.used));
-  fact("in the pool", String(stats.pool));
-  fact("reserved", String(stats.reserved));
-  fact("free for static", String(stats.freeStatic));
-  fact("used", `${Math.round(stats.utilisation * 100)}%`);
+  root.createDiv({ cls: "brewin-lan-lead", text: `${stats.freeStatic} free for static` });
+  const facts = [`${stats.used} of ${stats.usable} documented (${Math.round(stats.utilisation * 100)}%)`, stats.pool ? `${stats.pool} in the pool` : "", stats.reserved ? `${stats.reserved} reserved` : ""];
+  root.createDiv({ cls: "brewin-lan-muted", text: facts.filter(Boolean).join(" · ") });
 
   const meta = root.createDiv({ cls: "brewin-lan-segmeta" });
   const metaRow = (label: string, value: string): void => {
@@ -81,7 +72,7 @@ export function renderAddresses(root: HTMLElement, ctx: ViewContext, state: Addr
   if (map.truncated) {
     root.createDiv({
       cls: "brewin-lan-note",
-      text: `${current.cidrText} holds ${stats.usable.toLocaleString()} addresses — too many to draw. The documented ones are listed below.`,
+      text: `${current.cidrText} holds ${stats.usable.toLocaleString()} addresses, too many to draw. The documented ones are listed below.`,
     });
     const list = root.createEl("table", { cls: "brewin-lan-table" });
     const head = list.createEl("thead").createEl("tr");
@@ -93,7 +84,7 @@ export function renderAddresses(root: HTMLElement, ctx: ViewContext, state: Addr
       const cell = row.createEl("td");
       cell.createSpan({ cls: "brewin-lan-link", text: p.device.title }).addEventListener("click", () => ctx.open(p.device.path));
       row.createEl("td", { text: p.iface.name });
-      row.createEl("td", { text: p.iface.assign === "unknown" ? "—" : p.iface.assign });
+      row.createEl("td", { text: p.iface.assign === "unknown" ? "" : p.iface.assign });
     }
   } else {
     const grid = root.createDiv({ cls: "brewin-lan-grid" });
@@ -124,7 +115,7 @@ export function renderAddresses(root: HTMLElement, ctx: ViewContext, state: Addr
       row.createSpan({ cls: "brewin-lan-mono brewin-lan-k", text: p.iface.ip as string });
       row.createSpan({ cls: "brewin-lan-link", text: `${p.device.title} (${p.iface.name})` }).addEventListener("click", () => ctx.open(p.device.path));
     }
-    box.createEl("button", { text: "＋ Define the missing subnet" }).addEventListener("click", () => new SegmentModal(ctx.app, ctx.store, () => ctx.refresh(), ctx.net.site).open());
+    box.createEl("button", { text: "Define the missing subnet" }).addEventListener("click", () => new SegmentModal(ctx.app, ctx.store, () => ctx.refresh(), ctx.net.site).open());
   }
 }
 
@@ -151,7 +142,7 @@ function drawCell(grid: HTMLElement, ctx: ViewContext, segment: Segment, cell: A
   el.addClass("is-clickable");
   el.addEventListener("click", () => {
     if (cell.reserved || cell.inPool) {
-      new Notice(`${cell.ip} is ${cell.reserved ? "reserved" : "inside the DHCP pool"} — creating a device on it anyway.`);
+      new Notice(`${cell.ip} is ${cell.reserved ? "reserved" : "inside the DHCP pool"}. Creating a device on it anyway.`);
     }
     new DeviceModal(ctx.app, ctx.store, ctx.net, ctx.settings.deviceTypes, () => ctx.refresh(), null, { ip: cell.ip, segment }).open();
   });

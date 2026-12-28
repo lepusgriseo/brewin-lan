@@ -174,8 +174,8 @@ export function csvExport(net: Network, opts: ExportOptions): ExportResult {
 export type ExportFormat = "dnsmasq-dhcp" | "dnsmasq-dns" | "hosts" | "markdown" | "csv" | "cables";
 
 export const EXPORT_LABELS: Record<ExportFormat, string> = {
-  "dnsmasq-dhcp": "dnsmasq — DHCP reservations",
-  "dnsmasq-dns": "dnsmasq — names (forward + reverse)",
+  "dnsmasq-dhcp": "dnsmasq: DHCP reservations",
+  "dnsmasq-dns": "dnsmasq: names (forward + reverse)",
   hosts: "/etc/hosts",
   markdown: "Markdown table",
   csv: "CSV",

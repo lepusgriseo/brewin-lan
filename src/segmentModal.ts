@@ -2,6 +2,7 @@ import { App, Modal, Notice, Setting } from "obsidian";
 import { hostRange, intToIp, parseCidr, parseRange } from "./ip";
 import { LanStore, NewSegmentFields } from "./lanStore";
 import type { Site } from "./network";
+import { dressWindow, windowFoot } from "./ui";
 
 /** Create a VLAN or a plain subnet. The gateway and pool are offered, not imposed. */
 export class SegmentModal extends Modal {
@@ -13,8 +14,8 @@ export class SegmentModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.addClass("brewin-lan-modal");
-    contentEl.createEl("h3", { text: this.site && !this.site.main ? `New VLAN or subnet in ${this.site.name}` : "New VLAN or subnet" });
+    dressWindow(this);
+    this.titleEl.setText(this.site && !this.site.main ? `New VLAN or subnet in ${this.site.name}` : "New VLAN or subnet");
 
     const name = contentEl.createEl("input", { type: "text", cls: "brewin-lan-modal-title", placeholder: "Name (e.g. IoT, Guest, Home LAN)" });
     name.addEventListener("input", () => (this.fields.title = name.value));
@@ -22,7 +23,7 @@ export class SegmentModal extends Modal {
 
     new Setting(contentEl)
       .setName("VLAN id")
-      .setDesc("Leave empty for an untagged subnet — which is what a flat home network has.")
+      .setDesc("Empty for an untagged subnet, as on most home networks.")
       .addText((t) => t.setPlaceholder("20").onChange((v) => (this.fields.vlanId = v.trim() === "" ? null : Number(v) || null)));
 
     let gatewayInput: HTMLInputElement | null = null;
@@ -30,7 +31,7 @@ export class SegmentModal extends Modal {
 
     new Setting(contentEl)
       .setName("CIDR")
-      .setDesc("The subnet, e.g. 192.168.20.0/24.")
+      .setDesc("Such as 192.168.20.0/24.")
       .addText((t) =>
         t.setPlaceholder("192.168.20.0/24").onChange((v) => {
           this.fields.cidr = v.trim();
@@ -58,7 +59,7 @@ export class SegmentModal extends Modal {
 
     new Setting(contentEl)
       .setName("DHCP pool")
-      .setDesc("A range the server hands out. Static addresses are kept out of it.")
+      .setDesc("The range the server hands out.")
       .addText((t) => {
         poolInput = t.inputEl;
         t.setPlaceholder("192.168.20.100-199").onChange((v) => (this.fields.pool = v.trim()));
@@ -66,9 +67,7 @@ export class SegmentModal extends Modal {
 
     new Setting(contentEl).setName("Purpose").addText((t) => t.setPlaceholder("What lives here, and what it may reach").onChange((v) => (this.fields.purpose = v.trim())));
 
-    const buttons = contentEl.createDiv({ cls: "brewin-lan-modal-buttons" });
-    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-    buttons.createEl("button", { text: "Create", cls: "mod-cta" }).addEventListener("click", () => void this.save());
+    windowFoot(this, "Create", () => void this.save());
   }
 
   private async save(): Promise<void> {

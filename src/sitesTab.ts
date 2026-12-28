@@ -3,6 +3,7 @@ import { findIssues, shownIssues } from "./health";
 import { LanStore } from "./lanStore";
 import { Site } from "./network";
 import { OVERVIEW_BOX, overviewLayout, siteNameProblem, SiteNet } from "./sites";
+import { dressWindow, windowFoot } from "./ui";
 import { ViewContext } from "./viewContext";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -48,10 +49,10 @@ export function renderOverview(root: HTMLElement, ctx: ViewContext, openSite: (s
       const card = cards.createDiv({ cls: "brewin-lan-overview-card" + (n.site.id === ctx.net.site.id ? " is-here" : ""), attr: { role: "button", tabindex: "0" } });
       card.setAttr("aria-label", `Open ${n.site.name}: ${n.devices} devices`);
       card.createDiv({ cls: "brewin-lan-overview-cardname", text: n.site.name });
-      card.createDiv({ cls: "brewin-lan-muted", text: `${n.devices} device${n.devices === 1 ? "" : "s"}${n.issues ? ` · ⚠ ${n.issues}` : ""}${n.site.main ? " · main" : ""}` });
+      card.createDiv({ cls: "brewin-lan-muted", text: `${n.devices} device${n.devices === 1 ? "" : "s"}${n.issues ? ` · ${n.issues} to check` : ""}${n.site.main ? " · main" : ""}` });
       if (n.segments.length) card.createDiv({ cls: "brewin-lan-muted brewin-lan-overview-mono", text: n.segments.join(", ") });
       const partners = layout.edges.filter((e) => e.a === n.site.id || e.b === n.site.id).map((e) => nameOf(e.a === n.site.id ? e.b : e.a));
-      if (partners.length) card.createDiv({ cls: "brewin-lan-overview-partners", text: `↔ ${partners.join(", ")}` });
+      if (partners.length) card.createDiv({ cls: "brewin-lan-overview-partners", text: `Linked to ${partners.join(", ")}` });
       const go = (): void => openSite(n.site.id);
       card.addEventListener("click", go);
       card.addEventListener("keydown", (ev) => {
@@ -96,7 +97,7 @@ export function renderOverview(root: HTMLElement, ctx: ViewContext, openSite: (s
       const g = svgEl(svg, "g", { transform: `translate(${n.x - w / 2} ${n.y - h / 2})`, tabindex: 0, role: "button" }, "brewin-lan-overview-box" + (here ? " is-here" : ""));
       g.setAttribute("aria-label", `Open ${n.site.name}: ${n.devices} devices`);
       svgEl(g, "rect", { width: w, height: h, rx: 8 });
-      const meta = `${n.devices} device${n.devices === 1 ? "" : "s"}${n.issues ? ` · ⚠ ${n.issues}` : ""}${n.site.main ? " · main" : ""}`;
+      const meta = `${n.devices} device${n.devices === 1 ? "" : "s"}${n.issues ? ` · ${n.issues} to check` : ""}${n.site.main ? " · main" : ""}`;
       // As many subnets as fit, then a count of the rest.
       let subnets = n.segments.length ? "" : "no subnets yet";
       for (let k = 0; k < n.segments.length; k++) {
@@ -129,7 +130,7 @@ export function renderOverview(root: HTMLElement, ctx: ViewContext, openSite: (s
   if (!ctx.links.length) {
     list.createDiv({
       cls: "brewin-lan-muted brewin-lan-overview-hint",
-      text: "To link two networks, set a device's uplink to a device in the other one — pick it under Other networks in the device window, or write the link with its folder, e.g. [[Lab/Devices/Router]].",
+      text: "To link two networks, set a device's uplink to a device in the other one: pick it under Other networks in the device window, or write the link with its folder, e.g. [[Lab/Devices/Router]].",
     });
   }
   for (const l of ctx.links) {
@@ -161,8 +162,8 @@ export class NewSiteModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.addClass("brewin-lan-modal");
-    contentEl.createEl("h3", { text: "New network" });
+    dressWindow(this);
+    this.titleEl.setText("New network");
     const root = this.store.root();
     contentEl.createDiv({
       cls: "brewin-lan-muted brewin-lan-site-hint",
@@ -172,8 +173,7 @@ export class NewSiteModal extends Modal {
     });
     const name = contentEl.createEl("input", { type: "text", cls: "brewin-lan-modal-title", attr: { placeholder: "Name (e.g. Lab, Office, Parents)", "aria-label": "Network name" } });
     const problem = contentEl.createDiv({ cls: "brewin-lan-site-problem" });
-    const buttons = contentEl.createDiv({ cls: "brewin-lan-modal-buttons" });
-    const create = buttons.createEl("button", { cls: "mod-cta", text: "Create" });
+    const create = windowFoot(this, "Create", () => void submit()).lastElementChild as HTMLButtonElement;
     const check = (): string | null => {
       const p = root ? siteNameProblem(name.value, this.sites.map((s) => s.site)) : "There's no folder to put it in.";
       problem.setText(name.value.trim() ? p ?? "" : "");
@@ -191,7 +191,6 @@ export class NewSiteModal extends Modal {
     name.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") void submit();
     });
-    create.addEventListener("click", () => void submit());
     check();
     window.setTimeout(() => name.focus(), 0);
   }

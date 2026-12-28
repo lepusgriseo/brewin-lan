@@ -5,6 +5,7 @@ import { Network, segmentLabel } from "./network";
 import { l3Ifaces } from "./routing";
 import { adder, checkIp, checkNumber, chip, field, remove, select } from "./routingModal";
 import { Device } from "./types";
+import { dressWindow, windowFoot } from "./ui";
 
 const num = (text: string): number | null => (/^\s*\d+\s*$/.test(text) ? Number(text) : null);
 
@@ -21,7 +22,8 @@ export class FhrpModal extends Modal {
   }
 
   onOpen(): void {
-    this.contentEl.addClass("brewin-lan-modal", "brewin-lan-routing-modal");
+    dressWindow(this);
+    this.contentEl.addClass("brewin-lan-routing-modal");
     this.draw();
   }
 
@@ -36,10 +38,10 @@ export class FhrpModal extends Modal {
   private draw(): void {
     const el = this.contentEl;
     el.empty();
-    el.createEl("h3", { text: `Gateway redundancy on ${this.device.title}` });
+    this.titleEl.setText(`Gateway redundancy on ${this.device.title}`);
     el.createDiv({
       cls: "brewin-lan-modal-blurb",
-      text: "Routers in a group share one virtual gateway address, so hosts keep a gateway when one fails. Record the group on every member, and give the VLAN that address as its gateway.",
+      text: "Record the group on every router in it, and give the VLAN the shared address as its gateway.",
     });
     const groups = fhrpGroups(this.net);
     this.entries.forEach((e, i) => {
@@ -77,11 +79,9 @@ export class FhrpModal extends Modal {
       this.entries.push(this.suggestion());
       this.draw();
     });
-    new Setting(el).setName("Who becomes active").setDesc("Highest priority wins, then the highest address. Give the router you want active 110 and preempt on.");
+    new Setting(el).setName("Who becomes active").setDesc("The highest priority. Give the router you want 110, with preempt on.");
 
-    const buttons = el.createDiv({ cls: "brewin-lan-modal-buttons" });
-    buttons.createEl("button", { text: "Cancel" }).addEventListener("click", () => this.close());
-    buttons.createEl("button", { text: "Save", cls: "mod-cta" }).addEventListener("click", () => void this.save());
+    windowFoot(this, "Save", () => void this.save());
   }
 
   private async save(): Promise<void> {
